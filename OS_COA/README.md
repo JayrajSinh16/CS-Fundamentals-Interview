@@ -4,6 +4,8 @@ A comprehensive guide covering essential OS and Computer Architecture concepts f
 
 ## 📋 Table of Contents
 
+> Topics marked *(planned)* are not written yet.
+
 ### Operating Systems
 
 #### Process Management
@@ -27,31 +29,31 @@ A comprehensive guide covering essential OS and Computer Architecture concepts f
 - [Fragmentation](./fragmentation.md)
 
 #### File Systems
-- [File Organization Methods](./file-organization.md)
-- [Directory Structures](./directory-structures.md)
-- [Disk Scheduling Algorithms](./disk-scheduling.md)
+- File Organization Methods *(planned)*
+- Directory Structures *(planned)*
+- Disk Scheduling Algorithms *(planned)*
 
 ### Computer Architecture
 
 #### Basic Concepts
-- [Von Neumann vs Harvard Architecture](./von-neumann-harvard.md)
-- [RISC vs CISC](./risc-vs-cisc.md)
-- [Endianness](./endianness.md)
-- [Instruction Cycle](./instruction-cycle.md)
+- Von Neumann vs Harvard Architecture *(planned)*
+- RISC vs CISC *(planned)*
+- Endianness *(planned)*
+- Instruction Cycle *(planned)*
 
 #### Memory Hierarchy
 - [Cache Memory & Mapping Techniques](./cache-memory.md)
-- [Cache Performance](./cache-performance.md)
-- [Memory Types (RAM/ROM)](./memory-types.md)
+- Cache Performance *(planned)*
+- Memory Types (RAM/ROM) *(planned)*
 
 #### CPU & Performance
-- [Pipelining & Hazards](./pipelining-hazards.md)
-- [Addressing Modes](./addressing-modes.md)
-- [Interrupts](./interrupts.md)
+- Pipelining & Hazards *(planned)*
+- Addressing Modes *(planned)*
+- Interrupts *(planned)*
 
 #### I/O & Storage
-- [I/O Techniques](./io-techniques.md)
-- [RAID Levels](./raid-levels.md)
+- I/O Techniques *(planned)*
+- RAID Levels *(planned)*
 
 ## 🎯 How to Use This Guide
 
