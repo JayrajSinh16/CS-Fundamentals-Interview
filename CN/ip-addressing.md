@@ -33,7 +33,7 @@ Example A: 10.10.34.129/20
 
 Example B: 172.16.200.9/27
 - /27 → mask 255.255.255.224; block size last octet = 32 → subnets .0, .32, .64, .96, .128, .160, .192, .224
-- 200 fits in 192–223 → Network 172.16.200.192; Broadcast .223; Hosts 30; Range .193–.222
+- Last octet 9 fits in 0–31 → Network 172.16.200.0; Broadcast .31; Hosts 30; Range .1–.30
 
 ## CIDR notation examples
 - Summarize two adjacent /25 networks x.y.z.0/25 and x.y.z.128/25 → x.y.z.0/24
@@ -55,7 +55,7 @@ Example B: 172.16.200.9/27
 - 172.32.0.1: No; 172.20.5.9: Yes
 
 4) Summarize 10.1.0.0/16 and 10.2.0.0/16
-- Not adjacent; cannot summarize to a single prefix without also covering 10.0.0.0/15 or 10.0.0.0/14 depending on alignment. Adjacent pair 10.0.0.0/16 and 10.1.0.0/16 → 10.0.0.0/15.
+- Adjacent but not aligned (10.1.0.0 is not on a /15 boundary); the smallest single prefix is 10.0.0.0/14, which also covers 10.0.0.0/16 and 10.3.0.0/16. Aligned pair 10.0.0.0/16 and 10.1.0.0/16 → 10.0.0.0/15.
 
 5) IPv6: Which are valid? fe80::1, ::, 2001:db8:::1
 - Valid: fe80::1, ::. Invalid: 2001:db8:::1 (multiple ::)
@@ -63,7 +63,7 @@ Example B: 172.16.200.9/27
 ## Common interview Q&A
 - How to quickly find network address? AND IP with mask; or use block size (256 − mask octet) to find subnet start.
 - How many hosts in /x? 2^(32−x) − 2 (IPv4 traditional). For P2P, /31 usable (RFC 3021).
-- IPv6 benefits? Vast space, simpler headers, no NAT needed, built-in IPsec, SLAAC.
+- IPv6 benefits? Vast space, simpler headers, no NAT needed, SLAAC. (IPsec is not built in: it was a MUST in early IPv6 specs but has been a SHOULD since RFC 6434, now RFC 8504.)
 
 ---
 Cheat: Mask octets progression → 255, 254, 252, 248, 240, 224, 192, 128, 0. Powers of two per bit: 128 64 32 16 8 4 2 1.

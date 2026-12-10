@@ -18,7 +18,7 @@ Brief: SSL/TLS establishes secure communication channels through cryptographic h
 #### Key Improvements in TLS 1.3
 - Reduced handshake round trips (1-RTT, 0-RTT)
 - Removed insecure cipher suites
-- Perfect Forward Secrecy mandatory
+- Perfect Forward Secrecy mandatory for full handshakes (PSK-only `psk_ke` resumption has none)
 - Simplified state machine
 - Better resumption mechanisms
 
@@ -27,7 +27,7 @@ Brief: SSL/TLS establishes secure communication channels through cryptographic h
 #### Symmetric Cryptography
 - **Purpose**: Bulk data encryption (fast)
 - **Algorithms**: AES-128/256, ChaCha20
-- **Modes**: GCM (Galois/Counter Mode), CCM, Poly1305
+- **Modes**: GCM (Galois/Counter Mode), CCM; ChaCha20-Poly1305 is an AEAD construction (Poly1305 is a MAC, not a mode)
 - **Key sizes**: 128-bit, 256-bit
 
 #### Asymmetric Cryptography
@@ -191,7 +191,7 @@ ClientHello
 #### Key Improvements
 - **Fewer round trips**: 1-RTT vs 2-RTT in TLS 1.2
 - **0-RTT resumption**: Early data with session tickets
-- **Forward secrecy**: Mandatory ECDHE/DHE
+- **Forward secrecy**: Mandatory ECDHE/DHE in full handshakes (PSK-only `psk_ke` resumption skips (EC)DHE and has no forward secrecy)
 - **Simplified cipher suites**: Separate authentication and key exchange
 
 ### Key Exchange Mechanisms
@@ -286,7 +286,7 @@ X509v3 Subject Alternative Name:
 // HTTP Public Key Pinning (HPKP) - deprecated
 Public-Key-Pins: pin-sha256="base64=="; pin-sha256="backup=="; max-age=2592000
 
-// Certificate Transparency
+// Certificate Transparency - Expect-CT is deprecated/obsolete (browsers now enforce CT by default)
 Expect-CT: max-age=86400, enforce, report-uri="https://example.com/ct-report"
 ```
 
@@ -349,7 +349,7 @@ NewSessionTicket {
 #### Perfect Forward Secrecy (PFS)
 - **Definition**: Past communications secure even if long-term keys compromised
 - **Requirement**: Ephemeral key exchange (ECDHE, DHE)
-- **TLS 1.3**: Mandatory PFS
+- **TLS 1.3**: Mandatory PFS, except PSK-only (`psk_ke`) resumption, which uses no ephemeral key exchange
 
 #### Common Attacks and Mitigations
 
@@ -378,7 +378,7 @@ NewSessionTicket {
 #### OpenSSL Examples
 ```bash
 # Generate private key
-openssl genpkey -algorithm RSA -out server.key -pkcs8 -aes256
+openssl genpkey -algorithm RSA -out server.key -aes256
 
 # Generate certificate signing request
 openssl req -new -key server.key -out server.csr -config server.conf
@@ -423,7 +423,8 @@ with socket.create_connection(('example.com', 443)) as sock:
 #### Nginx TLS Configuration
 ```nginx
 server {
-    listen 443 ssl http2;
+    listen 443 ssl;
+    http2 on;  # nginx 1.25.1+; older versions used "listen 443 ssl http2;"
     server_name example.com;
     
     # Certificate files
@@ -451,7 +452,7 @@ server {
    **A:** ClientHello (cipher suites, random) → ServerHello + Certificate + ServerKeyExchange → ClientKeyExchange → Both send ChangeCipherSpec and Finished messages. This establishes encryption keys and verifies certificate authenticity.
 
 2. **Q: What is the difference between TLS 1.2 and TLS 1.3?**
-   **A:** TLS 1.3 has simplified handshake (1-RTT vs 2-RTT), removed insecure cipher suites, mandatory perfect forward secrecy, 0-RTT resumption, and separate authentication from key exchange algorithms.
+   **A:** TLS 1.3 has simplified handshake (1-RTT vs 2-RTT), removed insecure cipher suites, perfect forward secrecy in every full handshake (PSK-only resumption excepted), 0-RTT resumption, and separate authentication from key exchange algorithms.
 
 3. **Q: How does Perfect Forward Secrecy work and why is it important?**
    **A:** PFS uses ephemeral keys (ECDHE/DHE) that are discarded after each session. Even if long-term private keys are compromised, past communications remain secure because session keys cannot be reconstructed.
@@ -481,4 +482,4 @@ server {
     **A:** TLS uses key derivation functions (PRF in 1.2, HKDF in 1.3) to generate multiple keys from the master secret: encryption keys, MAC keys, and IVs for both client and server directions.
 
 12. **Q: What are the security implications of using RSA key exchange vs ECDHE?**
-    **A:** RSA key exchange lacks forward secrecy - compromised server key allows decryption of all past communications. ECDHE provides forward secrecy through ephemeral keys, making it mandatory in TLS 1.3.
+    **A:** RSA key exchange lacks forward secrecy - compromised server key allows decryption of all past communications. ECDHE provides forward secrecy through ephemeral keys, which is why TLS 1.3 removed RSA key exchange (only its PSK-only `psk_ke` resumption mode lacks forward secrecy).

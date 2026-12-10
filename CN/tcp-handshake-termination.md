@@ -68,7 +68,7 @@ TCP Header:
 - Sequence number = ISN_client + 1
 - Acknowledgment number = ISN_server + 1
 - Window size = client receive window
-- Data can be included (TCP Fast Open)
+- Data can be included (normal TCP; TCP Fast Open is what allows data in the SYN itself)
 ```
 
 #### Detailed Packet Analysis
@@ -206,10 +206,12 @@ TCP Header:
 # Linux: Reuse TIME_WAIT sockets for outgoing connections
 echo 1 > /proc/sys/net/ipv4/tcp_tw_reuse
 
-# Reduce TIME_WAIT duration (careful!)
+# Shorten how long orphaned connections stay in FIN_WAIT_2
+# (does NOT change TIME_WAIT, fixed at 60 s on Linux by TCP_TIMEWAIT_LEN)
 echo 30 > /proc/sys/net/ipv4/tcp_fin_timeout
 
-# SO_REUSEADDR socket option
+# SO_REUSEADDR: lets a server bind its listening port while old
+# connections are still in TIME_WAIT (does not remove TIME_WAIT)
 setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, &optval, sizeof(optval));
 ```
 
@@ -217,12 +219,12 @@ setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, &optval, sizeof(optval));
 
 #### Simultaneous Open
 ```
-Host A          Host B
-SYN    →        ← SYN
-       ← SYN-ACK
-SYN-ACK →
-       ← ACK
-ACK    →
+Host A                Host B
+SYN_SENT              SYN_SENT
+SYN      →      ←     SYN
+SYN_RCVD              SYN_RCVD
+SYN-ACK  →      ←     SYN-ACK
+ESTABLISHED           ESTABLISHED
 ```
 
 #### Simultaneous Close
@@ -246,8 +248,9 @@ TIME_WAIT
 ```
 TCP Header:
 - RST flag = 1
-- Sequence number = 0 or expected sequence
-- No acknowledgment
+- If the offending segment had ACK set: Seq = its ACK number, no ACK flag
+- Otherwise (e.g. a SYN to a closed port): Seq = 0, ACK flag set,
+  Ack = its Seq + segment length (seen as RST, ACK)
 - Connection immediately terminated
 ```
 
@@ -273,15 +276,15 @@ ISN = hash(src_ip, dst_ip, src_port, dst_port, time, secret)
 
 ### Practical Examples
 
-#### Wireshark Analysis
+#### Packet Capture and Socket State (tcpdump, netstat, ss)
 ```
-# Capture TCP handshake
+# Capture SYN and SYN-ACK packets (first two handshake steps)
 tcpdump -i eth0 "tcp[tcpflags] & tcp-syn != 0"
 
 # Display connection states
 netstat -an | grep :80
 
-# Monitor TCP connections
+# List listening TCP and UDP sockets
 ss -tuln
 ```
 
@@ -369,7 +372,7 @@ cat /proc/net/sockstat
    **A:** Server's TCP stack responds with RST (reset) packet indicating no application is listening on that port. Client receives connection refused error and immediately terminates connection attempt.
 
 9. **Q: Why might a server experience port exhaustion related to TIME_WAIT?**
-   **A:** When server actively closes connections (unusual), it enters TIME_WAIT state holding the port for 2×MSL. High connection rates can exhaust available ports. Solutions include connection pooling and SO_REUSEADDR.
+   **A:** The side that closes first holds each connection in TIME_WAIT for 2×MSL (60 s on Linux). Ports run out when a server also opens many short-lived outgoing connections (e.g. a proxy to backends), because each one pins a local ephemeral port; accepted connections in TIME_WAIT share the listening port and cost memory, not ports. Solutions include connection pooling/keep-alive and, on Linux, `tcp_tw_reuse` for outgoing connections (`tcp_tw_recycle` was removed in Linux 4.12). SO_REUSEADDR only lets a restarted server bind its listening port while old connections sit in TIME_WAIT; it does not remove TIME_WAIT or fix client-side port exhaustion.
 
 10. **Q: How does TCP handle the case where the final ACK in termination is lost?**
     **A:** The passive closer (in LAST_ACK state) will retransmit its FIN. The active closer (in TIME_WAIT) will respond with ACK again. TIME_WAIT duration ensures this process can complete.

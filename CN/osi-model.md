@@ -127,8 +127,8 @@ Physical (L1): Bits transmitted over network cable
 8. **Q: Explain the difference between segments, packets, and frames.**
    **A:** Segments are Layer 4 data units (TCP/UDP), packets are Layer 3 data units (IP), and frames are Layer 2 data units (Ethernet). Each adds specific headers for their layer's functions.
 
-9. **Q: Why doesn't the Physical layer have any protocols?**
-   **A:** The Physical layer deals with the actual transmission medium and electrical/optical specifications rather than data protocols. It defines standards like cable types, connector specifications, and signaling methods.
+9. **Q: What kind of protocols does the Physical layer have?**
+   **A:** PHY standards rather than data protocols with headers or addressing, e.g. 1000BASE-T, the 802.11 PHYs and DSL. They define the transmission medium, cable and connector specifications, line coding and signaling methods for moving raw bits.
 
 10. **Q: How do firewalls operate at different OSI layers?**
     **A:** Packet-filtering firewalls work at L3-L4 (IP/port filtering), stateful firewalls at L4 (connection tracking), and application firewalls at L7 (deep packet inspection and application-specific rules).
@@ -137,4 +137,4 @@ Physical (L1): Bits transmitted over network cable
     **A:** Connection-oriented (TCP) establishes a session before data transfer with reliability guarantees. Connectionless (UDP) sends data without establishing a connection, offering faster but unreliable delivery.
 
 12. **Q: How does error detection work at different layers?**
-    **A:** L1: Signal quality checks; L2: Frame check sequence (FCS/CRC); L3: IP header checksum; L4: TCP/UDP checksums; L7: Application-specific error handling.
+    **A:** L1: Signal quality checks; L2: Frame check sequence (FCS/CRC); L3: IPv4 header checksum (covers the header only; IPv6 has none); L4: TCP/UDP checksums; L7: Application-specific error handling.

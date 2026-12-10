@@ -47,7 +47,7 @@ HTTP/1.1 200 OK
 Content-Type: text/html
 Content-Length: 1234
 Server: Apache/2.4.41
-Date: Mon, 27 Aug 2025 10:30:00 GMT
+Date: Wed, 27 Aug 2025 10:30:00 GMT
 
 <html><body>Hello World</body></html>
 ```
@@ -214,7 +214,7 @@ Last-Modified: Wed, 21 Oct 2015 07:28:00 GMT
 - **Encryption**: Data protected from eavesdropping
 - **Integrity**: Data cannot be tampered with
 - **Authentication**: Server identity verified (client optional)
-- **Forward Secrecy**: Past communications secure even if key compromised
+- **Forward Secrecy**: Past communications secure even if key compromised (with ephemeral ECDHE/DHE key exchange, not RSA key exchange)
 
 ### HTTP Versions
 
@@ -233,7 +233,7 @@ Last-Modified: Wed, 21 Oct 2015 07:28:00 GMT
 #### HTTP/2 (2015)
 - Binary protocol (not text-based)
 - Multiplexing: Multiple requests over single connection
-- Server push: Server can send resources proactively
+- Server push: Server can send resources proactively (now effectively dead: Chrome removed it in 2022; 103 Early Hints is the usual replacement)
 - Header compression (HPACK)
 - Stream prioritization
 - Requires HTTPS in browsers
@@ -312,7 +312,7 @@ Strict-Transport-Security: max-age=31536000; includeSubDomains
 Content-Security-Policy: default-src 'self'
 X-Frame-Options: DENY
 X-Content-Type-Options: nosniff
-X-XSS-Protection: 1; mode=block
+X-XSS-Protection: 0   # legacy filter removed from modern browsers; "1; mode=block" is no longer recommended, rely on CSP
 Referrer-Policy: strict-origin-when-cross-origin
 ```
 
@@ -340,10 +340,10 @@ Referrer-Policy: strict-origin-when-cross-origin
    **A:** Cross-Origin Resource Sharing allows web pages to access resources from different domains. Browsers enforce same-origin policy, CORS provides controlled relaxation with preflight requests for complex operations.
 
 8. **Q: Explain the difference between cookies and sessions.**
-   **A:** Cookies are client-side storage with size limits and security concerns. Sessions store data server-side with only session ID in cookie, providing better security and unlimited storage.
+   **A:** Cookies are client-side storage with size limits and security concerns. Sessions store data server-side with only session ID in cookie, providing better security and storage limited only by server capacity.
 
 9. **Q: What are the main differences between HTTP/1.1 and HTTP/2?**
-   **A:** HTTP/2 is binary (vs text), supports multiplexing (vs sequential), includes server push, header compression (HPACK), and stream prioritization. Requires HTTPS in browsers.
+   **A:** HTTP/2 is binary (vs text), supports multiplexing (vs sequential), defined server push (now effectively dead, removed from Chrome in 2022 in favour of 103 Early Hints), header compression (HPACK), and stream prioritization. Requires HTTPS in browsers.
 
 10. **Q: How do you secure HTTP APIs?**
     **A:** Use HTTPS, implement authentication (JWT, OAuth), validate input, use CORS properly, implement rate limiting, add security headers, and sanitize outputs to prevent XSS.

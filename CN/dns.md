@@ -10,7 +10,7 @@ Brief: DNS is the Internet's distributed directory service that translates human
 - **Hierarchical Structure**: Root → TLD → Authoritative
 - **Caching**: Improves performance and reduces load
 - **Protocol**: Primarily UDP port 53, TCP for large responses
-- **Global Infrastructure**: 13 root server clusters worldwide
+- **Global Infrastructure**: 13 root server identities (a–m), run by 12 organisations via anycast across 1,900+ instances worldwide
 
 ### DNS Hierarchy
 
@@ -111,7 +111,7 @@ example.com.    3600    IN    SOA    ns1.example.com. admin.example.com. (
 4. **Root Server Query**: Where is .com?
 5. **Root Response**: Ask TLD server at 192.5.6.30
 6. **TLD Server Query**: Where is example.com?
-7. **TLD Response**: Ask ns1.example.com at 192.168.1.10
+7. **TLD Response**: Ask ns1.example.com at 203.0.113.10
 8. **Authoritative Query**: What is www.example.com?
 9. **Authoritative Response**: 192.168.1.100
 10. **Response Chain**: Back through resolver to user
@@ -217,14 +217,15 @@ dig -x 8.8.8.8
 # Trace query path
 dig +trace example.com
 
-# Check all record types
+# ANY query: not reliable for "all record types"; servers may return
+# a minimal answer (RFC 8482), so query each type you need instead
 dig example.com ANY
 ```
 
 #### Python DNS Example
 ```python
 import socket
-import dns.resolver
+import dns.resolver  # third-party, not stdlib: pip install dnspython
 
 # Basic resolution
 ip = socket.gethostbyname('example.com')

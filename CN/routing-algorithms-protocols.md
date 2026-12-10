@@ -75,6 +75,7 @@ Brief: Routing algorithms determine the best paths for data packets across netwo
 def dijkstra(graph, source):
     distances = {node: float('infinity') for node in graph}
     distances[source] = 0
+    previous = {node: None for node in graph}
     unvisited = set(graph.keys())
     
     while unvisited:
@@ -140,7 +141,7 @@ router rip
 - Limited scalability (15 hop limit)
 - Slow convergence (3 minutes)
 - Periodic updates waste bandwidth
-- No load balancing support
+- No unequal-cost load balancing (equal-cost only)
 
 #### OSPF (Open Shortest Path First)
 
@@ -363,4 +364,4 @@ C    192.168.1.0/24 is directly connected, GigabitEthernet0/1
     **A:** BGP uses path selection algorithm: highest weight → highest local preference → locally originated → shortest AS path → lowest origin → lowest MED → eBGP over iBGP → lowest IGP cost → oldest route → lowest router ID.
 
 12. **Q: What is the difference between equal-cost and unequal-cost load balancing?**
-    **A:** Equal-cost load balancing splits traffic equally across paths with identical metrics. Unequal-cost (like EIGRP variance) allows load balancing across paths with different metrics proportional to their costs, enabling better link utilization.
+    **A:** Equal-cost load balancing splits traffic equally across paths with identical metrics. Unequal-cost (like EIGRP variance) allows load balancing across paths with different metrics, sharing traffic in inverse proportion to those metrics, enabling better link utilization.
