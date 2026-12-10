@@ -1,8 +1,8 @@
-# 🎯 CS Core - Technical Interview Preparation Repository
+# 🎯 CS Fundamentals - Technical Interview Preparation Repository
 
 > **Your one-stop repository for mastering Computer Science fundamentals and acing technical interviews**
 
-[![Contributions Welcome](https://img.shields.io/badge/contributions-welcome-brightgreen.svg?style=flat)](https://github.com/JayrajSinh16/CS_core/issues)
+[![Contributions Welcome](https://img.shields.io/badge/contributions-welcome-brightgreen.svg?style=flat)](https://github.com/JayrajSinh16/CS-Fundamentals-Interview/issues)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
 ## 🚀 Why This Repository?
@@ -17,7 +17,7 @@ This repository is specifically designed for **interview preparation** and **qui
 ## 📚 Subject Coverage
 
 ### 🌐 [Computer Networks](./CN/)
-**44 comprehensive topics** covering networking fundamentals to advanced concepts
+**35 topics** covering networking fundamentals to advanced concepts
 - Network Models (OSI, TCP/IP)
 - IP Addressing, Subnetting & CIDR
 - Routing Algorithms & Protocols
@@ -26,7 +26,7 @@ This repository is specifically designed for **interview preparation** and **qui
 - Application Layer Protocols
 
 ### 🗄️ [Database Management Systems](./DBMS/)
-**21 essential topics** for database interviews
+**20 essential topics** for database interviews
 - ACID Properties & Transaction Management
 - SQL Queries, JOINs & Optimization
 - Database Keys & Normalization
@@ -35,7 +35,7 @@ This repository is specifically designed for **interview preparation** and **qui
 - NoSQL vs SQL comparison
 
 ### ☕ [Object-Oriented Programming & Java](./OOPS/)
-**25 core topics** covering OOP principles and Java specifics
+**30 core topics** covering OOP principles and Java specifics
 - Four Pillars of OOP (detailed coverage)
 - Java Memory Management & GC
 - Collections Framework
@@ -44,22 +44,33 @@ This repository is specifically designed for **interview preparation** and **qui
 - Java 8+ Features
 
 ### 🖥️ [Operating Systems & Computer Architecture](./OS_COA/)
-**12 fundamental topics** for system-level interviews
+**15 fundamental topics** for system-level interviews
 - Process vs Thread Management
 - CPU Scheduling Algorithms
 - Memory Management & Virtual Memory
 - Synchronization & Deadlock Prevention
 - Inter-Process Communication
-- Cache Memory & Performance
+- Cache Memory & Mapping Techniques
+
+> File systems & disk scheduling, and Computer Architecture topics beyond cache memory (pipelining, RISC vs CISC, interrupts, RAID, etc.), are planned but not written yet.
 
 ### 🌐 [REST API Design & Development](./REST_API/)
-**44 practical topics** for backend and API interviews
+**47 practical topics** for backend and API interviews
 - REST Principles & HTTP Fundamentals
 - API Security (JWT, OAuth2, CORS)
 - Caching & Performance Optimization
 - Microservices & API Gateway
 - Testing & Documentation
 - Real-world Implementation Patterns
+
+### 🏗️ [System Design](./System_Design/)
+**63 topics** from building blocks to full case studies
+- Scalability, Reliability, CAP Theorem & Consistency Patterns
+- Load Balancers, API Gateway, CDN & Message Queues
+- Database Replication, Sharding & Caching Strategies
+- Stream & Batch Processing, Search Systems
+- Microservices Patterns (Service Discovery, Circuit Breaker, CQRS, Event Sourcing)
+- Case Studies: Twitter, Instagram, WhatsApp, YouTube, Uber, LinkedIn, Web Crawler
 
 ## 🎯 Perfect For
 
@@ -72,13 +83,14 @@ This repository is specifically designed for **interview preparation** and **qui
 ## 🗂️ Repository Structure
 
 ```
-CS_core/
+CS-Fundamentals-Interview/
 ├── CN/                    # Computer Networks
 ├── DBMS/                  # Database Management Systems
 ├── OOPS/                  # Object-Oriented Programming & Java
-├── OS_COA/               # Operating Systems & Computer Architecture
-├── REST_API/             # REST API Design & Development
-└── README.md             # This file
+├── OS_COA/                # Operating Systems & Computer Architecture
+├── REST_API/              # REST API Design & Development
+├── System_Design/         # System Design concepts & case studies
+└── README.md              # This file
 ```
 
 Each folder contains:
@@ -120,8 +132,8 @@ Found an error? Want to add a topic? Contributions are welcome!
 
 ## 📞 Connect & Support
 
-- 🐛 **Found a bug?** [Open an issue](https://github.com/JayrajSinh16/CS_core/issues)
-- 💡 **Have a suggestion?** [Start a discussion](https://github.com/JayrajSinh16/CS_core/discussions)
+- 🐛 **Found a bug?** [Open an issue](https://github.com/JayrajSinh16/CS-Fundamentals-Interview/issues)
+- 💡 **Have a suggestion?** [Open an issue](https://github.com/JayrajSinh16/CS-Fundamentals-Interview/issues)
 - ⭐ **Found this helpful?** Give it a star!
 
 ## 📄 License
