@@ -80,7 +80,7 @@ Process: [Code|Data|Heap] + [Stack1|Stack2|Stack3]
 - No need to create new address space (shares parent's memory)
 - No need to copy memory mappings and file descriptors
 - Only need to allocate new stack space and initialize thread control block
-- Process creation involves duplicating entire process image and setting up new memory management structures
+- Process creation involves duplicating the process image (with copy-on-write, page tables are copied rather than every page) and setting up new memory management structures
 
 ### Q2: When would you use processes vs threads?
 **Answer**: 

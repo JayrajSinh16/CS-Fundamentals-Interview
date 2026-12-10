@@ -65,7 +65,7 @@ int main() {
     msg.msg_type = 1;
     strcpy(msg.msg_text, "Hello from sender!");
     
-    msgsnd(msgid, &msg, sizeof(msg), 0);
+    msgsnd(msgid, &msg, sizeof(msg.msg_text), 0);  // size excludes msg_type
     return 0;
 }
 
@@ -75,7 +75,7 @@ int main() {
     int msgid = msgget(key, 0666);
     
     struct message msg;
-    msgrcv(msgid, &msg, sizeof(msg), 1, 0);
+    msgrcv(msgid, &msg, sizeof(msg.msg_text), 1, 0);
     
     printf("Received: %s\n", msg.msg_text);
     msgctl(msgid, IPC_RMID, NULL);  // Remove message queue
@@ -165,8 +165,8 @@ int main() {
     
     connect(sock, (struct sockaddr *)&serv_addr, sizeof(serv_addr));
     
-    char buffer[1024];
-    read(sock, buffer, 1024);
+    char buffer[1024] = {0};
+    read(sock, buffer, 1023);  // Leave room for '\0' (server sends no terminator)
     printf("Message from server: %s\n", buffer);
     
     close(sock);
@@ -206,8 +206,8 @@ int main() {
 |--------|-------|------------|-----------------|-----------------|
 | **Shared Memory** | Fastest | Medium | No | Manual (semaphores) |
 | **Message Queue** | Fast | Low | No | Built-in |
-| **Pipes** | Medium | Low | No | None |
-| **Sockets** | Slow | High | Yes | None |
+| **Pipes** | Medium | Low | No | Built-in (blocking I/O) |
+| **Sockets** | Slow | High | Yes | Built-in (blocking I/O) |
 | **Signals** | Fast | Low | No | Event-based |
 
 ## Producer-Consumer Example with Shared Memory
@@ -227,7 +227,7 @@ void produce(struct shared_data *data, int item) {
     
     data->buffer[data->in] = item;
     data->in = (data->in + 1) % 10;
-    data->count++;
+    data->count++;  // Not atomic: races with consumer unless protected (see Q4)
 }
 
 // Consumer
@@ -236,7 +236,7 @@ int consume(struct shared_data *data) {
     
     int item = data->buffer[data->out];
     data->out = (data->out + 1) % 10;
-    data->count--;
+    data->count--;  // Same race as count++
     return item;
 }
 ```
@@ -260,7 +260,7 @@ int consume(struct shared_data *data) {
 
 ### Q3: What is the difference between anonymous and named pipes?
 **Answer**: 
-- **Anonymous pipes**: Created by pipe() system call, only between parent-child processes, exist only during process lifetime
+- **Anonymous pipes**: Created by pipe() system call, only between related processes (e.g., parent-child), exist only during process lifetime
 - **Named pipes (FIFO)**: Have filesystem names, can be used by any processes knowing the name, persist until explicitly deleted
 
 ### Q4: How do you handle race conditions in shared memory?

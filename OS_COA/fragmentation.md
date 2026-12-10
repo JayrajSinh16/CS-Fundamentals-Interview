@@ -22,7 +22,7 @@ graph TD
     F[Example: 1000 byte request] --> G[1024 byte block allocated]
     G --> H[24 bytes internal fragmentation]
     
-    I[Example: Three 200-byte blocks] --> J[100-byte gaps between them]
+    I[Example: Three 200-byte blocks] --> J[100-byte gap after each one]
     J --> K[Cannot satisfy 250-byte request<br/>despite 300 bytes free]
     
     style B fill:#ffcccc
@@ -64,7 +64,7 @@ memory_block_t allocate_pages(size_t requested_size) {
 
 // Example: Request 3000 bytes
 // Allocated: 4096 bytes (1 page)
-// Internal fragmentation: 1096 bytes (26.7%)
+// Internal fragmentation: 1096 bytes (26.8%)
 ```
 
 ### Internal Fragmentation in Different Systems
@@ -110,7 +110,7 @@ void example_paging_fragmentation() {
     stats.total_pages_allocated = 4;
     
     calculate_paging_fragmentation(&stats);
-    // Result: ~27% internal fragmentation
+    // Result: ~30% internal fragmentation (4884 / 16384 bytes)
 }
 ```
 
@@ -719,9 +719,9 @@ void trigger_fragmentation_alert(fragmentation_metrics_t *metrics) {
 - **Best Fit**: Finds smallest suitable block, minimizes wasted space but can create tiny unusable fragments
 - **Worst Fit**: Uses largest available block, leaves larger leftover fragments that might be useful later
 - **First Fit**: Quick but can create fragmentation at beginning of memory
-- **Buddy System**: Eliminates external fragmentation by using power-of-2 sizes and merging
+- **Buddy System**: Reduces (but does not eliminate) external fragmentation by using power-of-2 sizes and merging
 
-**Trade-offs**: Best fit minimizes waste but has highest search time; buddy system eliminates external but increases internal fragmentation.
+**Trade-offs**: Best fit minimizes waste but has highest search time; buddy system reduces external but increases internal fragmentation.
 
 ### Q3: How does memory compaction solve fragmentation problems?
 **Answer**:
@@ -737,7 +737,7 @@ void trigger_fragmentation_alert(fragmentation_metrics_t *metrics) {
 ### Q4: What are the advantages and disadvantages of the buddy system?
 **Answer**:
 **Advantages**:
-- Eliminates external fragmentation through merging
+- Reduces external fragmentation through merging (free neighbors that are not buddies cannot merge)
 - Fast allocation and deallocation (O(log n))
 - Simple coalescing when adjacent buddies are free
 - Predictable memory layout

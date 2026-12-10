@@ -41,7 +41,7 @@ Resource → Process (Assignment Edge)
 Example:
     P1 ──→ R1 ──→ P2
     ↑              ↓
-    R2 ←────────── P3
+    R3 ←── P3 ←─── R2
 
 If RAG has cycle AND single instance per resource type → Deadlock
 If RAG has cycle AND multiple instances → Possibly deadlock
@@ -231,7 +231,7 @@ bool request_resources(BankersAlgorithm* bank, int process_id, int request[]) {
     for (int i = 0; i < MAX_RESOURCES; i++) {
         if (request[i] > bank->need[process_id][i] || 
             request[i] > bank->available[i]) {
-            return false;  // Invalid request
+            return false;  // Exceeds need (error) or available (must wait)
         }
     }
     
@@ -326,7 +326,7 @@ bool detect_deadlock(WaitForGraph* graph) {
 }
 
 void print_deadlock_cycle(WaitForGraph* graph) {
-    // Find and print the processes involved in deadlock
+    // Print all wait-for edges (the deadlock cycle is among them)
     for (int i = 0; i < graph->num_processes; i++) {
         for (int j = 0; j < graph->num_processes; j++) {
             if (graph->wait_for[i][j]) {
@@ -519,21 +519,21 @@ Prevention is more restrictive but simpler; avoidance is more flexible but requi
 ### Q3: Explain the Banker's Algorithm with an example.
 **Answer**: Banker's Algorithm ensures system never enters unsafe state by checking if granting a resource request leaves the system in a safe state. 
 
-Example with 3 processes, 3 resource types:
+Example with 5 processes, 3 resource types:
 ```
 Available: [3,3,2]
-Allocation: P0[0,1,0], P1[2,0,0], P2[3,0,2]
-Max Need: P0[7,5,3], P1[3,2,2], P2[9,0,2]
-Need: P0[7,4,3], P1[1,2,2], P2[6,0,0]
+Allocation: P0[0,1,0], P1[2,0,0], P2[3,0,2], P3[2,1,1], P4[0,0,2]
+Max Need: P0[7,5,3], P1[3,2,2], P2[9,0,2], P3[2,2,2], P4[4,3,3]
+Need: P0[7,4,3], P1[1,2,2], P2[6,0,0], P3[0,1,1], P4[4,3,1]
 ```
 
-Safe sequence might be P1→P0→P2 if each can complete with available resources.
+Safe sequence might be P1→P3→P4→P0→P2 if each can complete with available resources.
 
 ### Q4: How do you detect deadlock in a system?
 **Answer**: Common methods include:
 1. **Wait-for graph**: For single instance resources, create graph where edge P1→P2 means P1 waits for P2. Cycle indicates deadlock.
 2. **Resource allocation graph**: For multiple instances, more complex analysis needed.
-3. **Banker's algorithm detection**: Run periodically to check if system is in safe state.
+3. **Banker's algorithm detection**: Run periodically with current outstanding requests (instead of maximum need) to find processes that can never finish.
 Detection overhead must be balanced against detection frequency.
 
 ### Q5: What are the trade-offs between different deadlock handling approaches?

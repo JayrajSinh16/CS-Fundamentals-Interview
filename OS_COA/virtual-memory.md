@@ -65,7 +65,7 @@ public:
 
 // Example trace
 int pages[] = {1, 3, 0, 3, 5, 6, 3};
-// With 3 frames: 9 5 4 | 5 4 7 → Page faults at positions 0,1,2,4,5
+// With 3 frames: 6 page faults, at positions 0,1,2,4,5,6
 ```
 
 ### 2. Least Recently Used (LRU)
@@ -265,6 +265,8 @@ private:
     unordered_set<int> current_working_set;
     
 public:
+    WorkingSet(int window) : window_size(window) {}
+    
     void access_page(int page, int time) {
         // Remove pages outside window
         while (!access_history.empty() && 
@@ -311,7 +313,7 @@ LRU considers actual usage patterns while FIFO only considers arrival order.
 **Answer**: The Optimal algorithm requires knowledge of future page references, which is impossible in real systems. It's used as a theoretical benchmark to compare other algorithms. However, some approximations exist for specific scenarios where access patterns are predictable.
 
 ### Q3: What is Belady's anomaly and which algorithms suffer from it?
-**Answer**: Belady's anomaly occurs when increasing the number of page frames results in more page faults instead of fewer. Only FIFO suffers from this anomaly. LRU and Optimal are "stack algorithms" and don't exhibit this behavior because they maintain inclusion property.
+**Answer**: Belady's anomaly occurs when increasing the number of page frames results in more page faults instead of fewer. FIFO is the classic example; other non-stack algorithms such as Second-Chance/Clock can also suffer from it. LRU and Optimal are "stack algorithms" and don't exhibit this behavior because they maintain inclusion property.
 
 ### Q4: How does the Clock algorithm approximate LRU?
 **Answer**: Clock algorithm uses reference bits to give pages a "second chance." When a page is accessed, its reference bit is set. During replacement, it scans circularly, clearing reference bits of encountered pages until finding one with reference bit 0. This approximates LRU by giving recently used pages another chance.

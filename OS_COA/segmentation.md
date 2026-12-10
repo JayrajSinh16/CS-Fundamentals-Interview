@@ -583,7 +583,7 @@ uint32_t translate_address_with_stats(uint16_t segment_num, uint32_t offset) {
 
 **Solutions**:
 - **Memory Compaction**: Move allocated segments to create larger free blocks
-- **Best Fit Allocation**: Minimizes wasted space in allocated blocks
+- **Best Fit Allocation**: Minimizes the leftover hole from each allocation (reduces, but does not solve, external fragmentation)
 - **Segmentation with Paging**: Combine segmentation with paging to eliminate external fragmentation
 
 ### Q5: How do you implement shared segments in a segmentation system?

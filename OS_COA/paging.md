@@ -468,6 +468,7 @@ void lru_access_page(lru_list_t *lru, uint32_t frame) {
         if (node->prev) node->prev->next = node->next;
         if (node->next) node->next->prev = node->prev;
         if (node == lru->tail) lru->tail = node->prev;
+        if (node == lru->head) lru->head = node->next;
     }
     
     // Add to head

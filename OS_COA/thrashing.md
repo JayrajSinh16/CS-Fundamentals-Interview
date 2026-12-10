@@ -600,8 +600,8 @@ void emergency_memory_compaction() {
 **Recovery Strategies**:
 - **Process suspension**: Temporarily suspend low-priority processes
 - **Memory reallocation**: Redistribute frames based on working set requirements
-- **Swap space expansion**: Increase virtual memory capacity
-- **Memory compaction**: Consolidate free memory blocks
+- **Swap space expansion**: Increase virtual memory capacity (avoids out-of-memory failures, but does not reduce paging by itself)
+- **Memory compaction**: Consolidate free memory blocks (adds no frames, so it does not cure paging-induced thrashing by itself)
 - **System restart**: Last resort for severe thrashing
 
 **Prevention is better than cure**: Monitor memory pressure and take preventive action before thrashing occurs

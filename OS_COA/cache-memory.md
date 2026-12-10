@@ -71,7 +71,7 @@ int access_direct_mapped(DirectMappedCache* cache, unsigned int address) {
 }
 
 // Example: 32-bit address, 64-byte blocks, 1024 lines
-// Address breakdown: [18-bit tag][10-bit index][6-bit offset]
+// Address breakdown: [16-bit tag][10-bit index][6-bit offset]
 // Simple but prone to conflict misses
 ```
 
@@ -249,9 +249,9 @@ void update_pseudo_lru(PseudoLRU_State* plru, int way) {
 int get_pseudo_lru_victim(PseudoLRU_State* plru) {
     // Traverse tree following 0 bits to find victim
     if (!(plru->tree_bits & 0b001)) {
-        return (plru->tree_bits & 0b010) ? 0 : 1;
+        return (plru->tree_bits & 0b010) ? 1 : 0;
     } else {
-        return (plru->tree_bits & 0b100) ? 2 : 3;
+        return (plru->tree_bits & 0b100) ? 3 : 2;
     }
 }
 

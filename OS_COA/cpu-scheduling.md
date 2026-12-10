@@ -36,12 +36,12 @@ Same processes as above:
 
 Non-preemptive SJF:
 Gantt Chart: |P1(0-8)|P3(8-10)|P2(10-14)|
-Average Waiting Time: 3.33
+Average Waiting Time: 5.00
 
 Preemptive SJF (SRTF):
 At t=1: P2 arrives (4 < 7 remaining), preempt P1
 At t=2: P3 arrives (2 < 3 remaining), preempt P2
-Gantt Chart: |P1(0-1)|P3(2-4)|P2(4-8)|P1(8-15)|
+Gantt Chart: |P1(0-1)|P2(1-2)|P3(2-4)|P2(4-7)|P1(7-14)|
 ```
 
 ### 3. Round Robin (RR)
@@ -136,12 +136,12 @@ Throughput = Number of processes/Total time = 3/9 = 0.33 processes/unit
 - **Too small**: High context switching overhead, CPU utilization decreases
 - **Too large**: Becomes similar to FCFS, poor response time
 - **Optimal**: Usually 10-100ms, should be larger than context switch time but smaller than typical burst time
-- Rule of thumb: 80% of processes should complete within one quantum
+- Rule of thumb: 80% of CPU bursts should be shorter than one quantum
 
 ### Q5: What is priority inversion and how can it be solved?
 **Answer**: Priority inversion occurs when a high-priority process waits for a resource held by a low-priority process, while a medium-priority process runs. Solutions include:
 - **Priority Inheritance**: Low-priority process temporarily inherits high priority
-- **Priority Ceiling**: Process acquires highest priority of any resource it might need
+- **Priority Ceiling**: Each resource gets a ceiling (the highest priority of any process that may lock it); a process holding the resource runs at that ceiling
 - **Disable preemption**: During critical sections (simple but reduces concurrency)
 
 ---
