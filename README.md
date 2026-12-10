@@ -3,7 +3,7 @@
 > **Your one-stop repository for mastering Computer Science fundamentals and acing technical interviews**
 
 [![Contributions Welcome](https://img.shields.io/badge/contributions-welcome-brightgreen.svg?style=flat)](https://github.com/JayrajSinh16/CS-Fundamentals-Interview/issues)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
 
 ## 🚀 Why This Repository?
 
@@ -138,7 +138,7 @@ Found an error? Want to add a topic? Contributions are welcome!
 
 ## 📄 License
 
-This project is open source and available under the [MIT License](https://opensource.org/licenses/MIT).
+This project is licensed under the [MIT License](./LICENSE).
 
 ---
 
