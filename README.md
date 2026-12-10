@@ -124,11 +124,9 @@ Each folder contains:
 
 Found an error? Want to add a topic? Contributions are welcome!
 
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/new-topic`)
-3. Commit your changes (`git commit -am 'Add new topic: XYZ'`)
-4. Push to the branch (`git push origin feature/new-topic`)
-5. Create a Pull Request
+1. Fork the repository and create a branch from `main`
+2. Make your change, following the page format and checklist in **[CONTRIBUTING.md](./CONTRIBUTING.md)**
+3. Open a Pull Request. `main` is protected, so every change is reviewed by the maintainer before it is merged
 
 ## 📞 Connect & Support
 
