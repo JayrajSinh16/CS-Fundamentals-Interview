@@ -35,7 +35,7 @@ Brief: The TCP/IP model is a 4-layer practical networking model that forms the f
   - **ICMP**: Error reporting and network diagnostics
   - **IGMP**: Multicast group management
   - **ARP**: Address resolution (IPv4 to MAC)
-  - **RARP**: Reverse address resolution
+  - **RARP**: Reverse address resolution (obsolete; replaced by BOOTP/DHCP)
 - **Data Unit**: Packets/Datagrams
 - **Routing Protocols**: RIP, OSPF, EIGRP, BGP
 
@@ -104,7 +104,7 @@ Application Data
 - **IPv4**: 32-bit addresses (4.3 billion addresses)
 - **IPv6**: 128-bit addresses (340 undecillion addresses)
 - **Functions**: Addressing, routing, fragmentation
-- **Header Fields**: Version, Length, TTL, Protocol, Checksum, Addresses
+- **Header Fields (IPv4)**: Version, Length, TTL, Protocol, Checksum, Addresses (IPv6 uses Hop Limit and Next Header and has no header checksum)
 
 ### Transmission Control Protocol (TCP)
 - **Features**: Connection-oriented, reliable, ordered, flow control

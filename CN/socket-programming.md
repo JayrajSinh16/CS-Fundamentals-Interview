@@ -151,7 +151,7 @@ if __name__ == '__main__':
 
 ## Socket lifecycle
 - Create: socket(domain, type, protocol)
-- Bind (server-side): assign local IP/port; failures: address in use → use SO_REUSEADDR
+- Bind (server-side): assign local IP/port; failures: address in use → use SO_REUSEADDR (helps when old connections are in TIME_WAIT, not when another socket is still listening on the port)
 - Listen/Accept (TCP): move to passive open; backlog queue holds pending connections
 - Connect (client): TCP 3-way handshake establishes connection; errors include timeout, refused
 - Send/Receive: handle partial reads/writes; use loops or sendall in Python
@@ -161,7 +161,7 @@ if __name__ == '__main__':
 - Timeouts: set socket timeouts; handle socket.timeout (Python) or SocketTimeoutException (Java)
 - Non-blocking I/O: select/poll or NIO in Java for scalable servers
 - Packet size: respect MTU; TCP streams don’t preserve message boundaries; frame your messages (length prefix, newline)
-- Ports: ephemeral client ports; ensure server ports >1024 if no admin rights
+- Ports: ephemeral client ports; ensure server ports ≥1024 if no admin rights
 
 ## Common interview Q&A
 - TCP vs UDP? Reliability/ordering/flow control vs low overhead/latency; pick based on use case (file transfer vs streaming/VoIP)

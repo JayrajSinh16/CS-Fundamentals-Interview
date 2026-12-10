@@ -17,19 +17,25 @@ Brief: TCP and UDP are the two main transport layer protocols with fundamentally
 
 #### TCP Header Structure (20-60 bytes)
 ```
-0                   1                   2                   3
-0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
-├─────────────────┼─────────────────┼─────────────────┼─────────────────┤
-│    Source Port  │  Destination Port │
-├─────────────────┴─────────────────┼─────────────────┴─────────────────┤
-│                    Sequence Number                                      │
-├─────────────────────────────────────────────────────────────────────────┤
-│                 Acknowledgment Number                                    │
-├───┬─────┬─┬─┬─┬─┬─┬─┼─────────────────┼─────────────────┼─────────────────┤
-│Hdr│ Res │U│A│P│R│S│F│   Window Size   │    Checksum     │ Urgent Pointer  │
-│Len│     │R│C│S│S│Y│I│                 │                 │                 │
-├───┴─────┴─┴─┴─┴─┴─┴─┼─────────────────┼─────────────────┴─────────────────┤
-│        Options and Padding          │               Data                │
+ 0                   1                   2                   3
+ 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
+┌───────────────────────────────┬───────────────────────────────┐
+│          Source Port          │        Destination Port       │
+├───────────────────────────────┴───────────────────────────────┤
+│                        Sequence Number                        │
+├───────────────────────────────────────────────────────────────┤
+│                     Acknowledgment Number                     │
+├───────┬───────┬─┬─┬─┬─┬─┬─┬─┬─┬───────────────────────────────┤
+│ Data  │       │C│E│U│A│P│R│S│F│                               │
+│Offset │ Rsrvd │W│C│R│C│S│S│Y│I│             Window            │
+│       │       │R│E│G│K│H│T│N│N│                               │
+├───────┴───────┴─┴─┴─┴─┴─┴─┴─┴─┼───────────────────────────────┤
+│            Checksum           │         Urgent Pointer        │
+├───────────────────────────────┴───────────────────────────────┤
+│                Options and Padding (0-40 bytes)               │
+├───────────────────────────────────────────────────────────────┤
+│                              Data                             │
+└───────────────────────────────────────────────────────────────┘
 ```
 
 #### Key Fields
@@ -50,12 +56,15 @@ Brief: TCP and UDP are the two main transport layer protocols with fundamentally
 
 #### UDP Header Structure (8 bytes)
 ```
-0                   1                   2                   3
-0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
-├─────────────────┼─────────────────┼─────────────────┼─────────────────┤
-│    Source Port  │ Destination Port│     Length      │    Checksum     │
-├─────────────────┴─────────────────┴─────────────────┴─────────────────┤
-│                               Data                                      │
+ 0                   1                   2                   3
+ 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
+┌───────────────────────────────┬───────────────────────────────┐
+│          Source Port          │        Destination Port       │
+├───────────────────────────────┼───────────────────────────────┤
+│             Length            │            Checksum           │
+├───────────────────────────────┴───────────────────────────────┤
+│                              Data                             │
+└───────────────────────────────────────────────────────────────┘
 ```
 
 ## Detailed Comparison
@@ -120,6 +129,7 @@ def udp_client():
     client.sendto(b'Hello, UDP Server!', ('127.0.0.1', 8081))
     
     # Receive response - may be lost
+    client.settimeout(2.0)  # without a timeout, recvfrom() blocks forever
     try:
         response, server = client.recvfrom(1024)
         print(f"Received: {response.decode()}")
@@ -161,7 +171,7 @@ def udp_server():
 
 ### TCP Overhead
 - **Connection Setup**: 3-way handshake adds latency
-- **Acknowledgments**: Each segment must be acknowledged
+- **Acknowledgments**: Received data must be acknowledged (ACKs are cumulative and often delayed, so not one ACK per segment)
 - **Flow Control**: Window management adds complexity
 - **Congestion Control**: Bandwidth adjustment mechanisms
 - **Buffering**: Send and receive buffers required
@@ -175,7 +185,8 @@ def udp_server():
 
 ## Modern Developments
 
-### QUIC (Quick UDP Internet Connections)
+### QUIC
+- Not an acronym in IETF QUIC (RFC 9000); "Quick UDP Internet Connections" was Google's original name
 - Built on UDP but adds reliability features
 - Used by HTTP/3
 - Combines TCP's reliability with UDP's speed
