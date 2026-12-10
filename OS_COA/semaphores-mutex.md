@@ -51,14 +51,14 @@ void* producer(void* arg) {
         // Produce item
         int item = i;
         
-        // Wait for empty slot
+        // Enter critical section (semaphore initialized to 1 acts as a lock)
         sem_wait(&semaphore);
         
         // Add item to buffer
         shared_resource = item;
         printf("Produced: %d\n", item);
         
-        // Signal that item is available
+        // Leave critical section
         sem_post(&semaphore);
         
         sleep(1);
@@ -292,17 +292,17 @@ Example: Use semaphore for producer-consumer signaling, mutex for protecting sha
 ### Q4: How do you prevent priority inversion with semaphores?
 **Answer**: Priority inversion occurs when high-priority process waits for low-priority process holding a semaphore. Solutions:
 - **Priority Inheritance**: Low-priority process temporarily inherits high priority
-- **Priority Ceiling Protocol**: Process gets highest priority of any semaphore it might acquire
+- **Priority Ceiling Protocol**: Each semaphore gets a ceiling (the highest priority of any process that may acquire it); a process holding it runs at that ceiling
 - **Avoid blocking in high-priority threads**
 
 ### Q5: What is a spurious wakeup and how do you handle it?
-**Answer**: Spurious wakeup occurs when a waiting thread wakes up without the condition being met (due to signals, system calls). Handle by always checking condition in a loop:
+**Answer**: Spurious wakeup occurs when a thread waiting on a condition variable wakes up without the condition being met (POSIX allows this, e.g. due to signals or implementation details). Handle by always checking condition in a loop while holding the mutex:
 ```c
 while (condition_not_met) {
-    sem_wait(&semaphore);
+    pthread_cond_wait(&cond, &mutex);
 }
 ```
-Instead of just using if statement for condition checking.
+Instead of just using if statement for condition checking. (`sem_wait()` does not wake spuriously, but it can return -1 with `errno == EINTR` and should then be retried.)
 
 ---
 [← Back to Main Guide](./README.md) | [← Previous: Critical Section](./critical-section.md) | [Next: Classic Sync Problems →](./classic-sync-problems.md)

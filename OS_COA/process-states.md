@@ -16,15 +16,13 @@ Process states represent different stages in a process's lifecycle from creation
 ```
     NEW
      ↓ (admitted)
-   READY ←──────────────── READY SUSPENDED
-     ↓ ↑ (dispatch)         ↑ ↓ (suspend)
-     ↓ ↑ (timeout)          ↑ ↓ (resume)
-   RUNNING                  ↑ ↓
-     ↓ ↑ (I/O complete)     ↑ ↓
-     ↓ ↑ (event occurs)     ↑ ↓
-   WAITING ←──────────────── WAITING SUSPENDED
-     ↓ (process terminates)
-  TERMINATED
+   READY ←───────(suspend / resume)───────→ READY SUSPENDED
+   ↑ ↓ ↑                                          ↑
+   │ ↓ ↑ (dispatch ↓, timeout ↑)                  │ (event occurs)
+   │ RUNNING ──(exit)──→ TERMINATED               │
+   │ ↓ (I/O or event wait)                        │
+   │ WAITING ←─────(suspend / resume)─────→ WAITING SUSPENDED
+   └─┘ (I/O complete / event occurs)
 ```
 
 ## Detailed State Descriptions
@@ -80,7 +78,7 @@ struct process_control_block {
 # Linux commands to observe process states
 ps aux  # Shows current process states
 # STAT column meanings:
-# R - Running
+# R - Running or runnable (ready)
 # S - Sleeping (waiting)
 # D - Uninterruptible sleep (I/O)
 # Z - Zombie (terminated but not cleaned up)
@@ -132,7 +130,7 @@ Ready processes compete for CPU, while waiting processes wait for events.
 This is involuntary transition - the process is forced to give up CPU.
 
 ### Q4: What is a zombie process and how is it related to process states?
-**Answer**: A zombie process is in terminated state but its PCB still exists because the parent hasn't read its exit status using wait(). The child has finished execution but remains in process table until parent acknowledges termination. This prevents resource leaks and allows parent to get child's exit status.
+**Answer**: A zombie process is in terminated state but its PCB still exists because the parent hasn't read its exit status using wait(). The child has finished execution but remains in process table until parent acknowledges termination. This allows parent to get child's exit status; zombies that are never reaped leak process-table entries (PIDs).
 
 ### Q5: Explain the concept of suspended states.
 **Answer**: Suspended states occur when processes are moved to secondary storage due to:

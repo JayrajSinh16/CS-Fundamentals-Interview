@@ -8,7 +8,7 @@ The critical section problem involves coordinating multiple processes/threads ac
 - **Race Condition**: Output depends on the unpredictable timing of process execution
 - **Mutual Exclusion**: Only one process can be in critical section at any time
 - **Progress**: If no process is in critical section and some want to enter, one must be allowed
-- **Bounded Waiting**: Limit on how long a process waits to enter critical section
+- **Bounded Waiting**: Limit on how many times other processes can enter the critical section after a process has requested entry
 - **Atomic Operation**: Indivisible operation that completes without interruption
 
 ## Critical Section Structure
@@ -54,14 +54,14 @@ If critical section is empty and processes want to enter, selection cannot be po
 ```c
 // BAD: Violates progress
 bool turn = 0;
-if (turn == my_id) {
-    // enter critical section
-}
+while (turn != my_id);  // wait for my turn
+// critical section
+turn = 1 - my_id;       // give turn to the other process
 // If other process never wants to enter, this process waits forever
 ```
 
 ### 3. Bounded Waiting
-There must be a bound on waiting time after a process requests entry
+There must be a bound on how many times other processes can enter after a process requests entry
 ```c
 // BAD: Unbounded waiting
 while (test_and_set(&lock)) {
@@ -248,7 +248,7 @@ if (!lock) {
 ### Q3: What are the advantages and disadvantages of Peterson's algorithm?
 **Answer**: 
 **Advantages**: Pure software solution, guarantees mutual exclusion, progress, and bounded waiting
-**Disadvantages**: Only works for 2 processes, requires busy waiting (wastes CPU), assumes atomic reads/writes, doesn't work on modern architectures due to instruction reordering
+**Disadvantages**: Only works for 2 processes, requires busy waiting (wastes CPU), assumes atomic reads/writes, doesn't work on modern architectures without memory barriers, due to instruction reordering
 
 ### Q4: When would you use a spinlock vs a mutex?
 **Answer**: 

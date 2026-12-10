@@ -51,7 +51,7 @@ void function_example() {
     static int func_static = 0;   // Static allocation in function
     
     // Memory size known at compile time
-    // Automatic cleanup when scope ends
+    // Automatic cleanup when scope ends (stack variables only; statics live for the whole program)
     // Fast allocation/deallocation
     // Limited flexibility
 }
@@ -310,7 +310,7 @@ void pool_free(MemoryPool* pool, void* ptr) {
     pool->free_bitmap[byte_index] &= ~(1 << bit_index);
 }
 
-// Benefits: O(1) allocation, no fragmentation, cache-friendly
+// Benefits: O(1) allocation with a free list (this bitmap scan is O(n)), no fragmentation, cache-friendly
 // Drawbacks: Fixed size, potential waste for varied sizes
 ```
 
@@ -337,7 +337,7 @@ size_t get_order(size_t size) {
 }
 
 void* buddy_alloc(BuddySystem* buddy, size_t size) {
-    size_t order = get_order(size);
+    size_t order = get_order(size + sizeof(Block));  // Block must also hold its header
     
     // Find smallest available block
     for (size_t current_order = order; current_order <= MAX_ORDER; current_order++) {

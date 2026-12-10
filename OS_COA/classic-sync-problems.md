@@ -124,6 +124,7 @@ void writer() {
 sem_t read_mutex;         // Mutual exclusion for readers
 sem_t write_mutex;        // Mutual exclusion for writers
 sem_t reader_queue;       // Queue for readers when writer is waiting
+sem_t write_count_mutex;  // Mutual exclusion for write_count
 int read_count = 0;
 int write_count = 0;
 
@@ -224,7 +225,7 @@ sem_t barber;         // Barber availability
 sem_t access_seats;   // Mutual exclusion for waiting chairs
 int waiting = 0;      // Number of customers waiting
 
-void barber() {
+void barber_process() {
     while (true) {
         sem_wait(&customers);     // Sleep until customer arrives
         
