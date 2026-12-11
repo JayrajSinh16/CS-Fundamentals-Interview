@@ -1051,6 +1051,32 @@ graph LR
 - **Real-time Dashboards**: Grafana visualization
 - **Alerting**: Proactive issue detection
 
+## 🎯 Interview Questions & Answers
+
+### Q: How should a crawler worker handle concurrency when fetching pages?
+**Answer:** Use non-blocking I/O with bounded concurrency, because fetching is mostly waiting on the network rather than using CPU. An event loop or async HTTP client, or lightweight threads such as Java virtual threads, can keep hundreds or thousands of requests in flight per machine, where one OS thread per request would use far more memory. Set a global cap on requests in flight and a per-host cap (often one connection), reuse keep-alive connections, and set connect, read and total timeouts plus a maximum response size. Run CPU-heavy parsing on a separate pool so it does not stall the fetch loop.
+
+### Q: Which fetch failures should a crawler retry, and how?
+**Answer:** Retry transient failures, such as timeouts, connection resets, 5xx responses and 429 Too Many Requests, and do not retry most other 4xx responses. Use exponential backoff with jitter and a small attempt limit, and honour a Retry-After header when the server sends one. A 404 or 410 means the page is gone, so record that and stop; a 403 or repeated 429s from one host signal that the whole host should be slowed down, not only that URL. For long waits, put the URL back in the frontier with a later fetch time instead of holding a worker while it sleeps.
+
+### Q: One circuit breaker for all fetches or one per host: which should a crawler use?
+**Answer:** Use one circuit breaker per host or domain, because crawl failures are almost always specific to one site. A single global breaker trips when a handful of broken or slow sites push the overall failure rate past its threshold, and then it blocks fetches to every healthy host as well. With per-host breakers, a failing host is paused and retried later while the rest of the crawl continues. The cost is more state, so create breakers on demand for hosts with recent traffic and expire idle ones. A shared breaker still makes sense for shared dependencies such as the database or blob store.
+
+### Q: How should the parser extract and normalize links?
+**Answer:** Resolve each link against the page's base URL, normalize it to one canonical form and filter it before the URL-seen check. Normalization usually lowercases the scheme and host, removes default ports and the fragment (the part after the # sign), resolves dot segments in the path, and strips known session or tracking parameters, so one page is not queued under many spellings. Then drop schemes such as mailto and javascript, honour a meta robots nofollow, and record any canonical link the page declares. Choose the parser from the response's Content-Type and charset, and read binary types such as PDF as bytes, not text.
+
+### Q: How should a crawler store fetched pages and their metadata?
+**Answer:** Store compressed page bodies in object or blob storage and keep a small metadata record per URL in a database keyed by a hash of the URL. Packing many pages into large files, for example in the WARC archive format, avoids the overhead of billions of tiny objects. The metadata record holds the fetch time, status code, content hash, blob location, and the ETag and Last-Modified headers, so recrawls can send conditional requests and skip unchanged pages that return 304 Not Modified. Write the blob before the metadata that points to it, so a crash leaves an orphaned blob rather than a pointer to missing data.
+
+### Q: How would you let a crawler resume after a worker crash without losing or repeating much work?
+**Answer framework:**
+
+1. **Lease URLs:** when a worker takes a URL, record a lease with an expiry instead of deleting the URL from the frontier; if the worker dies, the lease expires and another worker picks the URL up.
+2. **Acknowledge last:** mark a URL done only after its content, metadata and extracted links are durably written, which gives at-least-once processing.
+3. **Make writes idempotent:** key stored pages and status updates by URL hash, plus fetch time when you keep versions, so processing a URL twice overwrites rather than duplicates.
+4. **Checkpoint in-memory state:** periodically save the URL-seen Bloom filter, per-host next-fetch times and queue offsets to durable storage, or rebuild them from the database or log on restart.
+5. **Trade-off:** shorter leases and more frequent checkpoints mean less repeated work after a crash but add write load, so tune them to typical fetch times and failure rates.
+
 ---
 [← Back to Part 1: Core Architecture](./web-crawler-design.md) | [← Back to Main Guide](./README.md)
 

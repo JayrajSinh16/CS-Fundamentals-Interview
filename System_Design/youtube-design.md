@@ -721,6 +721,38 @@ YouTube's impressive scale metrics:
 - **100+ countries** with localized versions
 - **80+ languages** supported
 
+## 🎯 Interview Questions & Answers
+
+### Q: Why does a video platform transcode each upload into many versions?
+**Answer:** It transcodes so every device and network speed gets a version it can play smoothly. The upload, which can arrive in almost any container and codec, is converted into a standard encoding ladder: several resolutions, such as 240p up to 1080p or 4K, each with a target bitrate, often in more than one codec, such as H.264 for compatibility and VP9 or AV1 for better compression on devices that support them. The output is cut into short segments so the player can switch quality mid-stream. Transcoding is CPU-heavy, so the video is usually split into chunks that many workers encode in parallel.
+
+### Q: How does adaptive bitrate streaming work?
+**Answer:** Adaptive bitrate streaming lets the player choose, segment by segment, the best quality the network can currently sustain. The server publishes a manifest, an HLS playlist or a DASH MPD, that lists the available renditions and the URLs of their segments, each usually a few seconds long. The player measures download speed and how much video is buffered, then requests the next segment at a matching bitrate: it steps down before the buffer runs dry and steps up when bandwidth allows. The logic runs in the client, so the CDN only serves ordinary HTTP files, which cache well.
+
+### Q: How would you count video views at very large scale?
+**Answer:** Count views asynchronously from an event stream instead of updating a database row on every play. Players send view events to a log such as Kafka; a stream processor drops invalid views (bots, rapid reloads, very short plays), aggregates counts per video over short windows, and writes the totals to the store in batches. Very popular videos can use sharded counters so no single row takes every write. The displayed count is therefore slightly delayed, which is acceptable for a public counter, while exact numbers for analytics and payouts come from a slower batch job over the same events.
+
+### Q: Push vs pull CDN caching for video: when would you pick each?
+**Answer:** Use pull caching for the long tail of the catalog and push (pre-positioning) for content you can predict will be popular; most video designs mix both. With pull, an edge server fetches a segment from the origin on the first request and keeps it while it stays popular, which suits a huge catalog where most videos are rarely watched. With push, the platform copies content to edges before demand arrives, for example a new release from a large channel, often during off-peak hours. A regional mid-tier cache between edges and origin keeps edge misses from all reaching the origin.
+
+### Q: How would you design the upload and processing pipeline for a video platform?
+**Answer framework:**
+
+1. **Upload:** the client asks the API for an upload session and sends the file in chunks straight to object storage with a resumable protocol, so a dropped connection resumes instead of restarting.
+2. **Trigger processing:** when the upload completes, an event goes onto a queue and the video's status becomes "processing", so the API never waits on encoding.
+3. **Process in parallel:** workers validate the file, extract metadata, split it into chunks, transcode each chunk into every rendition and codec, and package segments and manifests for HLS or DASH. Thumbnails, captions and policy or copyright checks run as separate tasks in the same workflow, often modeled as a DAG.
+4. **Publish:** write the outputs to object storage, update metadata and status in the database, and notify the uploader and subscribers; for large channels, the first segments can be pre-warmed on the CDN.
+5. **Reliability:** make every task idempotent and retryable, and track progress per chunk so a failed worker redoes only its own piece.
+
+### Q: How would you estimate storage and bandwidth for a YouTube-like platform?
+**Answer framework:**
+
+1. **State assumptions:** for example 500 hours of video uploaded per minute, about 1 GB per hour for the uploaded originals, transcoded renditions that together take about twice the original's size, and 1B hours watched per day at an average of 2 Mbps. Treat these as interview assumptions and swap in whatever numbers the interviewer gives.
+2. **Ingest:** 500 hours × 1,440 minutes = 720,000 hours a day; at 1 GB per hour that is about 720 TB of originals a day, or roughly 8 GB per second of upload traffic.
+3. **Storage:** originals plus renditions take about 3 GB per hour of video, so 720,000 × 3 GB is about 2.2 PB a day, or roughly 800 PB a year before replication.
+4. **Egress:** 1B hours spread over 24 hours averages about 42M concurrent streams; at 2 Mbps that is about 83 Tbps, or roughly 900 PB served a day, and the daily peak can be 2–3× the average.
+5. **Conclusion:** delivery bandwidth is more than 1,000 times the upload bandwidth, so the CDN and its cache hit ratio dominate cost, while rarely watched videos can move to cheaper storage tiers.
+
 ---
 
 **Key Insights**: YouTube's success relies on massive-scale video processing, intelligent global content delivery, sophisticated recommendation algorithms, and seamless user experience across all devices and network conditions.

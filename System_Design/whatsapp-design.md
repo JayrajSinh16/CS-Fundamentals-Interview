@@ -689,6 +689,39 @@ PUT /api/v1/presence/offline
 - **Push Notifications**: FCM, APNS
 - **Monitoring**: Custom tools, Prometheus
 
+## 🎯 Interview Questions & Answers
+
+### Q: How do sent, delivered and read receipts work?
+**Answer:** Each receipt reflects an acknowledgement from a different point on the message's path. "Sent" means the server has durably accepted the message; "delivered" means the recipient's device received it and acknowledged it; "read" means the recipient opened the chat and their client sent a read event back through the server. Receipts are small messages keyed by message ID, so they are idempotent and can be batched, for example one "read up to message X" event per chat. In a group, a common rule is to show delivered or read only after every member's device has reported it.
+
+### Q: How do you keep messages in the right order within a chat?
+**Answer:** Order messages per conversation, not globally, using a sequence number assigned by a single authority for that chat. A common design routes every message of a chat through the same partition, for example a Kafka partition keyed by chat ID, which is an ordered log, and stamps each message with an increasing sequence number; clients sort by it and can detect gaps. Device clocks are unreliable, so they should not decide the order. Because retries create duplicates, each message also carries a unique client-generated ID, which lets the server and the recipient drop repeats.
+
+### Q: How does end-to-end encryption work in a chat app, and what can the server still see?
+**Answer:** End-to-end encryption means messages are encrypted on the sender's device and decrypted only on the recipient's devices, so the server stores and forwards ciphertext it cannot read. In the Signal Protocol, which WhatsApp's security whitepaper says it uses, the sender starts a session from the recipient's public identity key and prekeys fetched from a key server, then the Double Ratchet derives a fresh key for every message. For groups, each sender shares a sender key over these pairwise sessions and encrypts each message once. Media is encrypted on the device too. The server still sees metadata such as who messages whom and when.
+
+### Q: WebSockets vs HTTP long polling for chat: when would you pick each?
+**Answer:** Pick WebSockets for an active chat client and keep long polling as a fallback for networks or proxies that block them. A WebSocket is one persistent, full-duplex connection, so the server can push messages, receipts and typing events at once with little per-message overhead. Long polling holds an HTTP request open until data arrives and then reconnects, which works almost everywhere but adds latency, header overhead and connection churn. Neither helps when a mobile app is closed or suspended in the background, so offline users are woken through platform push services such as APNs and FCM, and the app then reconnects to fetch its messages.
+
+### Q: How does a message get from sender to recipient when the recipient may be online or offline?
+**Answer framework:**
+
+1. **Persistent connections:** each online client holds a long-lived connection (a WebSocket or a similar TCP protocol) to a chat server, and a session registry such as Redis maps each user ID to the server holding that connection.
+2. **Accept and store:** the sender's client encrypts the message, attaches a unique message ID and sends it; the server writes it to the recipient's durable inbox queue and acknowledges the sender, which drives the "sent" tick.
+3. **Online path:** the server looks up the recipient's chat server in the registry and forwards the message; when the device acknowledges it, the server marks it delivered and sends a delivery receipt back to the sender.
+4. **Offline path:** if there is no live connection, the message stays in the inbox and a push notification goes out through APNs or FCM; when the device reconnects, it drains the inbox in sequence order.
+5. **Retries:** anything not acknowledged is resent, so delivery is at least once and the client discards duplicates by message ID. A server that does not keep chat history can delete each message once it is delivered.
+6. **Groups:** the server copies one encrypted message into each member's inbox, so fan-out cost grows with group size, which is one reason products cap how large a group can be.
+
+### Q: How would you estimate message throughput, storage and connection servers for a WhatsApp-like service?
+**Answer framework:**
+
+1. **State assumptions:** for example 1B daily active users sending 40 messages a day each, about 100 bytes per text message, 10% of messages carrying 200 KB of media, 30% of users online at peak, and 100,000 open connections per chat server. These are interview assumptions, not WhatsApp's real figures.
+2. **Throughput:** 1B × 40 = 40B messages a day; divided by about 86,400 seconds that is roughly 460,000 messages per second on average, or about 1.4M per second if you plan for 3× at peak.
+3. **Storage:** text is 40B × 100 bytes = 4 TB a day, while media is 4B × 200 KB = 800 TB a day, so media dominates and belongs in object storage. If messages are deleted from servers after delivery, durable message storage only has to hold the undelivered backlog.
+4. **Connections:** 30% of 1B is 300M concurrent connections; at 100,000 per server that is about 3,000 chat servers before adding headroom for failures and deploys.
+5. **Conclusion:** the hard limits are the number of long-lived connections and media bandwidth, not the CPU cost of routing small text messages.
+
 ---
 
 **Key Insights**: WhatsApp's architecture prioritizes real-time communication, privacy through encryption, and efficient resource utilization. The use of Erlang enables handling millions of concurrent connections with minimal resources.
