@@ -229,8 +229,10 @@ graph TD
 | **Cost** | High (premium hardware) | Lower (commodity) |
 | **Scalability Limit** | Hardware ceiling | Virtually unlimited |
 | **Fault Tolerance** | Single point of failure | Distributed resilience |
-| **Consistency** | Strong | Eventual |
+| **Consistency** | Simple: one node, no coordination | Harder: strong consistency needs coordination between nodes, so many systems choose eventual consistency |
 | **Implementation Time** | Quick | Longer |
+
+Horizontal scaling does not force eventual consistency. Google Spanner and CockroachDB spread data across many servers (Spanner across regions) and still give strongly consistent transactions, paying for it with extra write latency for the coordination. Eventual consistency is a choice you make for lower latency or higher availability, not a requirement of scaling out.
 
 ## 🎯 Best Practices
 
@@ -238,7 +240,7 @@ graph TD
 - Build stateless applications
 - Use external session storage
 - Implement database connection pooling
-- Design for eventual consistency
+- Decide which data can be eventually consistent (feeds, like counts) and which must stay strongly consistent (payments, inventory)
 
 ### 2. Monitor and Measure
 - Set up comprehensive monitoring

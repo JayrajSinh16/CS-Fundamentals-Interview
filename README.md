@@ -1,6 +1,6 @@
 # CS Fundamentals Interview Questions & Answers
 
-**210+ topics** of computer science fundamentals for technical interviews and campus placements: **Computer Networks, Operating Systems, DBMS & SQL, OOP & Java, System Design and REST APIs**. Every topic has a clear explanation, diagrams, code you can run, and interview questions with model answers.
+**210+ topics** of computer science fundamentals for technical interviews and campus placements: **Computer Networks, Operating Systems, DBMS & SQL, OOP & Java, System Design and REST APIs**. Topics are explained with comparison tables, diagrams and code examples, and every Networks, OS, DBMS and OOP page includes interview questions with model answers.
 
 [![Read online](https://img.shields.io/badge/read-online-3949ab?style=flat)](https://jayrajsinh16.github.io/CS-Fundamentals-Interview/)
 [![GitHub stars](https://img.shields.io/github/stars/JayrajSinh16/CS-Fundamentals-Interview?style=flat)](https://github.com/JayrajSinh16/CS-Fundamentals-Interview/stargazers)
@@ -51,14 +51,14 @@ Short on time? Start with these.
 
 ### The night before
 
-Skim only the **Interview Questions** section at the end of each page you studied, plus the quick references: [HTTP methods cheat sheet](./REST_API/http-methods-cheat.md) and [status codes](./REST_API/status-codes-quick.md).
+Skim the **Interview Questions** section of each Networks, OS, DBMS and OOP page you studied, the [System Design interview questions](./System_Design/system-design-interview-questions.md) for day 7, and the quick references: [HTTP methods cheat sheet](./REST_API/http-methods-cheat.md) and [status codes](./REST_API/status-codes-quick.md).
 
-## What Every Page Includes
+## What's Inside
 
-- A short summary, then the theory with diagrams and comparison tables
-- Code examples you can run (Python, Java, C, SQL)
-- Interview questions with model answers
-- Links to related topics
+- Theory explained with comparison tables; every System Design page also has diagrams
+- Code examples in Java, Python, C and SQL, and HTTP request and response examples on the REST API pages
+- Interview questions with model answers on every Computer Networks, Operating Systems, DBMS and OOP & Java page
+- For System Design and REST APIs, start with the question banks: [System Design interview questions](./System_Design/system-design-interview-questions.md), [System Design interview tips](./System_Design/interview-tips.md) and [REST API interview questions](./REST_API/interview-questions.md). Answered questions for the other System Design and REST API pages are planned.
 
 Who it's for: students preparing for campus placements, engineers preparing for interviews at product companies, and anyone who wants a quick, accurate revision of CS fundamentals.
 
