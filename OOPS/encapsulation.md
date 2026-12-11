@@ -12,12 +12,14 @@ Encapsulation is the bundling of data (attributes) and methods that operate on t
 
 ## 🔑 Access Modifiers in Java
 
-| Modifier | Same Class | Same Package | Subclass | Different Package |
-|----------|------------|--------------|----------|-------------------|
+| Modifier | Same Class | Same Package | Subclass in Another Package | Unrelated Class in Another Package |
+|----------|------------|--------------|-----------------------------|------------------------------------|
 | `private` | ✅ | ❌ | ❌ | ❌ |
-| `default` | ✅ | ✅ | ❌ | ❌ |
+| *default* (no modifier, package-private) | ✅ | ✅ | ❌ | ❌ |
 | `protected` | ✅ | ✅ | ✅ | ❌ |
 | `public` | ✅ | ✅ | ✅ | ✅ |
+
+> A subclass in another package can use an inherited `protected` member through `this` or a reference of its own type, but not through a reference typed as the parent class.
 
 ## 🌍 Real-World Analogy
 
