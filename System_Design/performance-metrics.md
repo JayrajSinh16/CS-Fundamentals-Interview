@@ -587,6 +587,29 @@ async def fetch_url(session, url):
 - [ ] Error rates within acceptable limits
 - [ ] Monitoring and alerting configured
 
+## 🎯 Interview Questions & Answers
+
+### Q: What is the difference between latency and throughput?
+**Answer:** Latency is how long one request takes from start to finish, and throughput is how many requests the system completes per unit of time, such as requests per second. They are related but not interchangeable: batching can raise throughput while making each request slower, and a system can have low latency at light load but see latency climb sharply as it approaches its throughput limit, because requests start to queue. A useful performance target states both, for example 5,000 requests per second with p99 latency under 300 ms.
+
+### Q: Why do teams track p95 and p99 latency instead of the average?
+**Answer:** The p95 and p99 percentiles show what the slowest requests experience, while an average hides them. If 98% of requests take 50 ms and 2% take 5 seconds, the average is about 150 ms, a number no user actually sees, while p99 exposes the 5-second problem. The tail matters more at scale because one page often fans out to many backend calls, so the slowest call sets the page's response time. Compute percentiles from raw samples or histograms, because averaging percentiles from different servers gives wrong results.
+
+### Q: Load testing vs stress testing vs spike testing: what does each tell you?
+**Answer:** Load testing runs the system at expected normal and peak traffic to confirm it meets latency and error targets; stress testing pushes past expected capacity to find the breaking point and see how the system fails and recovers; spike testing applies a sudden jump in traffic to check auto-scaling, queues and rate limits. Endurance, or soak, testing holds steady load for hours to expose memory leaks and slow resource exhaustion. Use load tests to validate capacity plans, and stress and spike tests to learn failure modes before users find them.
+
+### Q: Why does latency rise sharply as a server's utilization approaches 100%?
+**Answer:** Latency rises sharply because requests start waiting in queues, and queueing delay grows non-linearly as utilization nears capacity. In a simple single-server queueing model (M/M/1), average waiting time is proportional to utilization / (1 - utilization), so going from 50% to 90% busy makes the wait about nine times longer. That is why teams often keep sustained CPU around 60-70% and scale out before saturation: the headroom absorbs bursts and keeps tail latency stable. The safe level depends on how bursty the workload is.
+
+### Q: Users report that an API has become slow, but average latency looks normal. How would you investigate?
+**Answer framework:**
+
+1. **Look at the tail:** compare p95 and p99 by endpoint, region and instance, and line them up with recent deploys, config changes or traffic shifts.
+2. **Check saturation:** CPU, memory and garbage-collection pauses, connection-pool wait time, thread pools and disk I/O on the affected instances.
+3. **Trace slow requests:** use distributed tracing to see which span, such as a database query, cache miss or external API call, takes the time.
+4. **Inspect dependencies:** slow-query logs and execution plans, cache hit rate, and retry or timeout rates on downstream calls.
+5. **Fix and verify:** add the missing index, resize the pool, add caching or tighter timeouts, then confirm with a load test that p99 is back within the SLO.
+
 ---
 
 **Key Takeaway**: Performance metrics provide the foundation for building scalable systems. Monitor what matters, set realistic targets, and continuously optimize based on real-world data.

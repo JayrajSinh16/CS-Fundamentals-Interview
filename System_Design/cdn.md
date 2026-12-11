@@ -971,6 +971,29 @@ cache_headers = {
 - Implement proper authentication for cache purging
 - Monitor for cache poisoning attacks
 
+## 🎯 Interview Questions & Answers
+
+### Q: What is a CDN, and how does it reduce latency and load on the origin?
+**Answer:** A CDN is a network of edge servers in many locations that cache and serve content close to users. A request is routed, usually through DNS or anycast, to a nearby edge; on a cache hit the edge responds directly, which cuts round-trip time, and on a miss it fetches from the origin, stores the response and serves later requests itself. Because most requests for popular content never reach the origin, the origin needs far less bandwidth and compute. CDNs also terminate TLS close to users and absorb DDoS traffic at the edge.
+
+### Q: How do Cache-Control headers control what a CDN caches?
+**Answer:** The origin's Cache-Control header tells shared caches such as CDNs whether to store a response and for how long, unless CDN rules override it. max-age sets freshness for all caches and s-maxage overrides it for shared caches; public allows shared caching, private limits caching to the browser, no-store forbids storing, and no-cache allows storing but requires revalidation with the origin before each reuse. stale-while-revalidate lets the edge serve a slightly stale copy while it refreshes in the background. Responses that differ by request header need a Vary header so the CDN keys them correctly.
+
+### Q: What is an origin shield, and why use one?
+**Answer:** An origin shield is an extra caching tier between the edge servers and the origin, so edge misses go to the shield instead of straight to the origin. Without it, a popular object that expires can miss at hundreds of edges at once, and each one fetches from the origin. With a shield, those misses collapse into one origin request, which raises the overall hit ratio and protects the origin during traffic spikes or after a purge. The cost is an extra hop on misses and, with some providers, extra fees.
+
+### Q: Versioned URLs vs purging: how should you update content that a CDN has cached?
+**Answer:** Use versioned URLs for static assets and keep purging for content whose URL cannot change. With versioning, each build gives files new names such as app.3f9a1c.js, so they can be cached for a year with the immutable directive, and a release takes effect as soon as the HTML, which is cached briefly or not at all, references the new names. Purging removes cached objects from the edges by URL, path or tag; it is needed for HTML, API responses or images that keep their URL, but it takes time to propagate, some providers limit or charge for it, and it sends a burst of misses to the origin.
+
+### Q: How would you design CDN caching for a global e-commerce site?
+**Answer framework:**
+
+1. **Classify content:** versioned static assets (JavaScript, CSS, images), shared pages and API responses such as product details, and personalized data such as carts and account pages.
+2. **Static assets:** cache for a year with immutable and versioned file names, compress text with Brotli or gzip, and serve resized, modern-format images.
+3. **Shared dynamic content:** use a short s-maxage with stale-while-revalidate, and purge by URL or tag when a price or stock level changes.
+4. **Personalized content:** mark it private or no-store, or cache the shared page shell and fetch user-specific parts from the API, and make sure the cache key never lets one user's response reach another user.
+5. **Protect and measure:** add an origin shield, allow only the CDN to reach the origin, and track hit ratio, origin traffic and p95 latency per region.
+
 ---
 
 ## 🔗 Related Topics

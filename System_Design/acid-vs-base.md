@@ -1271,6 +1271,29 @@ async def demo_eventual_consistency():
     node2.stop()
 ```
 
+## 🎯 Interview Questions & Answers
+
+### Q: What do the four ACID properties guarantee?
+**Answer:** ACID guarantees that a transaction is all-or-nothing, leaves data valid, is shielded from concurrent transactions and survives crashes once committed. Atomicity means its changes are applied completely or not at all; consistency means it moves the database from one valid state to another, respecting constraints such as foreign keys and checks; isolation means concurrent transactions do not see each other's intermediate states, to the degree set by the isolation level; durability means committed changes survive a crash, typically because they reach a write-ahead log on stable storage before the commit is acknowledged. Databases usually build atomicity and durability on the log, and isolation on locks or multi-version concurrency control.
+
+### Q: What does BASE stand for, and how does it differ from ACID?
+**Answer:** BASE stands for Basically Available, Soft state, Eventual consistency, and it describes systems that stay available and accept temporary inconsistency instead of enforcing ACID's strict transactional guarantees. Basically available means the system keeps answering when parts fail, possibly with stale or partial data; soft state means a replica's state can change without new input as updates propagate; eventual consistency means replicas converge once updates stop. ACID favors the correctness of each transaction, while BASE favors availability, low latency and easy horizontal scaling. The split is not absolute: many NoSQL stores now offer some transactions, and distributed SQL databases provide ACID at scale.
+
+### Q: Is the C in ACID the same as the C in CAP?
+**Answer:** No, the C in ACID means a transaction preserves the database's integrity rules, while the C in CAP means every read sees the latest write across replicas. ACID consistency covers constraints and invariants such as "an account balance never goes negative", and much of it depends on the application writing correct transactions. CAP consistency is linearizability: every read returns the most recent completed write, whichever replica serves it. A single-node database can be ACID-consistent with no replicas at all, and a replicated key-value store can be linearizable without offering multi-row transactions.
+
+### Q: What are transaction isolation levels, and which anomalies does each prevent?
+**Answer:** Isolation levels set how much concurrent transactions can see of each other's work, trading isolation for concurrency, and the SQL standard defines four of them. Read uncommitted allows dirty reads; read committed prevents dirty reads but allows non-repeatable reads; repeatable read also prevents non-repeatable reads but still allows phantoms; serializable makes concurrent transactions behave as if they ran one at a time. Real databases differ from the standard: PostgreSQL's repeatable read uses snapshot isolation, which blocks phantoms but allows write skew, and PostgreSQL defaults to read committed while MySQL InnoDB defaults to repeatable read. Choose the lowest level that keeps your invariants safe.
+
+### Q: How would you keep an order flow correct across separate order, payment and inventory services without one ACID transaction?
+**Answer framework:**
+
+1. **Use a saga:** split the flow into a local ACID transaction in each service (create order, reserve stock, charge payment), coordinated by an orchestrator or by events.
+2. **Compensate on failure:** give each step an undo action, such as releasing the reservation or refunding the charge, and run them in reverse order when a later step fails.
+3. **Publish events reliably:** use the transactional outbox pattern so each service commits its database change and the event to send in the same local transaction.
+4. **Make steps idempotent:** retries and duplicate messages are normal, so use idempotency keys and unique constraints.
+5. **Accept the trade-off:** the flow is eventually consistent, so show intermediate states such as "payment pending" and run a periodic reconciliation to catch stuck orders.
+
 ---
 
 ## 🔗 Related Topics

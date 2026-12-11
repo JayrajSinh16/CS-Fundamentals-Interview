@@ -1121,6 +1121,30 @@ async def demo_federation():
     synchronizer.stop_synchronization()
 ```
 
+## 🎯 Interview Questions & Answers
+
+### Q: What is database federation?
+**Answer:** Database federation, also called functional partitioning, splits a database by function: users, orders, payments and inventory each get their own database instead of sharing one. Each database is smaller and serves only its domain's traffic, so it caches better, can be scaled and tuned on its own, and can use a different engine where that fits, such as a document store for a product catalog. It maps naturally onto microservices, where each service owns its data. The term can also mean a federated query layer, such as Trino or PostgreSQL foreign data wrappers, that queries several databases as one, so confirm which meaning is intended.
+
+### Q: Federation vs sharding: when would you use each?
+**Answer:** Use federation to split a monolithic database along domain lines, and sharding when a single domain's data outgrows one server. Federation divides by function, putting different tables in different databases; sharding divides by rows, spreading one table across databases by a shard key. Federation is usually the earlier, cheaper step: it follows service boundaries and needs little routing logic, but it stops helping once one domain, such as orders, is too big for a single machine. Sharding solves that case at the cost of shard-key design, routing and resharding. Large systems often do both: federate by domain, then shard the largest domains.
+
+### Q: How do you query data that spans federated databases when you can't use a SQL join?
+**Answer:** You move the join out of the database: into the application, into a copy of the data, or into a separate read store. An application-side join fetches from each database or service and combines results in code, batching lookups (load the orders, then all their users in one query) to avoid N+1 queries. Copying the few fields you need, such as the customer's name on an order, and updating them from events makes reads fast but eventually consistent. For reports across many domains, build a warehouse or search index fed by change data capture. Application joins are simplest but add latency and fail when any source is down.
+
+### Q: How do you keep federated databases consistent without distributed transactions?
+**Answer:** Use local transactions plus reliable events, and accept eventual consistency between domains. Each service commits its change and, in the same transaction, writes an event to an outbox table; a relay or change data capture publishes it to a broker so other services update their own data. Multi-step workflows such as placing an order and charging payment run as sagas: a sequence of local transactions with compensating steps (refund, release stock) if a later step fails. Consumers must be idempotent because events can arrive more than once. Two-phase commit exists, but it blocks when the coordinator fails and many datastores don't support it, so it is rarely used across services.
+
+### Q: How would you split a monolithic e-commerce database into federated databases?
+**Answer framework:**
+
+1. **Clarify:** what is actually overloaded, how teams and services are divided, and which queries and transactions cross domains today.
+2. **Choose domains:** group tables by owner and access pattern (users, catalog, orders, payments) and list the foreign keys and joins that cross those boundaries.
+3. **Decouple first:** while still on one database, route each domain's table access through its own module or service and replace cross-domain joins with API calls, copied fields or events.
+4. **Move one domain at a time:** copy its tables to the new database with change data capture, verify, switch reads, then writes, and keep a rollback path.
+5. **Cross-domain work:** use sagas with the outbox pattern for workflows and a warehouse or search index for reports.
+6. **Trade-off:** you gain isolation and independent scaling but lose cross-domain joins and ACID transactions.
+
 ---
 
 **Key Takeaway**: Database federation splits databases by function rather than data, improving scalability and maintainability. It requires careful query routing, cross-service join strategies, and data synchronization mechanisms. While it provides better isolation and technology diversity, it introduces complexity in cross-service queries and data consistency.

@@ -718,6 +718,29 @@ class HierarchicalCache:
         return value
 ```
 
+## 🎯 Interview Questions & Answers
+
+### Q: How does the cache-aside pattern work?
+**Answer:** In cache-aside (lazy loading) the application checks the cache first and, on a miss, reads from the database and stores the result in the cache with a TTL. On a write it updates the database and then deletes the cached key, so the next read loads the new value. It is a common default because only requested data gets cached and a cache outage makes reads slower rather than failing them. The costs are a slower first read for each key, a short window in which readers can see stale data, and caching logic spread through application code.
+
+### Q: Write-through vs write-behind caching: when would you pick each?
+**Answer:** Pick write-through when written data must be durable and immediately readable from the cache, and write-behind when write speed matters more than possibly losing recent writes. Write-through updates the cache and the database in the same request, so writes are slower but the cache stays warm for recently written keys; a failure between the two writes still needs handling. Write-behind (write-back) acknowledges once the cache is updated and flushes to the database later, often in batches, which absorbs write bursts; if the cache node fails before flushing, those writes are lost. Write-behind suits counters and metrics better than orders or payments.
+
+### Q: What is refresh-ahead caching and when is it worth using?
+**Answer:** Refresh-ahead reloads a cached entry in the background shortly before it expires, so readers keep getting a cached value instead of hitting a miss. It suits data that is read constantly and is expensive to rebuild, such as a homepage feed, a trending list or an exchange-rate table, where a synchronous miss would cause a latency spike or a burst of database queries. The cost is wasted work on keys that nobody reads again, so it is usually limited to a known hot set, or triggered only when a key is read close to its expiry.
+
+### Q: When should you avoid adding a cache?
+**Answer:** Avoid a cache when data is written about as often as it is read, when every read must reflect the latest write, or when the database already handles the load comfortably. In those cases the hit ratio is low, invalidation work grows, and stale reads turn into bugs, so the cache adds cost and failure modes without much gain. Examples are a balance check during a payment, which should read the primary database, and write-heavy logs that are rarely read back. Measure first, and cache when a hot, read-heavy path is the real bottleneck.
+
+### Q: How would you stop a cache stampede when a popular key expires?
+**Answer framework:**
+
+1. **Diagnose:** a cache stampede (thundering herd) happens when many concurrent requests miss the same hot key and all query the database at once.
+2. **Coalesce:** let only one request rebuild the value, using a short-lived lock or a single-flight helper, while the others wait briefly or receive the old value.
+3. **Serve stale while refreshing:** store a soft expiry inside the value and refresh it in the background before the hard TTL, so the key never disappears under load.
+4. **Spread expiries:** add random jitter to TTLs so keys cached at the same time don't expire at the same time.
+5. **Protect the database:** cap concurrent rebuild queries and keep timeouts short so one hot key can't exhaust the connection pool.
+
 ---
 
 **Key Takeaway**: Effective caching strategy depends on your specific access patterns, consistency requirements, and performance goals. Start simple with cache-aside pattern and evolve based on actual usage patterns and bottlenecks.

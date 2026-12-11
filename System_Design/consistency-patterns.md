@@ -601,6 +601,29 @@ class ConsistencyFallback:
 - Set up alerts for high lag or violations
 - Use distributed tracing to understand consistency patterns
 
+## 🎯 Interview Questions & Answers
+
+### Q: Strong consistency vs eventual consistency: when would you choose each?
+**Answer:** Choose strong consistency when a stale read would cause real harm, and eventual consistency when brief staleness is acceptable in exchange for lower latency and higher availability. With strong consistency (linearizability), once a write completes, every later read from any client returns that write or a newer one; this needs coordination through a single leader, quorums or consensus, which adds latency and can block some requests during a network partition. With eventual consistency, replicas can answer locally and may return stale values for a while, but they converge once writes stop. Payments and inventory usually need the first; feeds, counters and recommendations usually tolerate the second.
+
+### Q: What is causal consistency, and where is it useful?
+**Answer:** Causal consistency guarantees that causally related operations, such as a post and a reply to it, are seen in the same order by every node, while unrelated operations may appear in different orders on different nodes. It is stronger than eventual consistency but needs no global coordination, so systems that stay available during partitions can still provide it. Typical uses are comment threads, chat and collaborative tools, where seeing an answer before its question would confuse users. Implementations track dependencies with vector clocks or similar metadata; MongoDB, for example, offers causally consistent sessions.
+
+### Q: How do eventually consistent systems resolve conflicting writes?
+**Answer:** Eventually consistent systems usually resolve conflicts with last-writer-wins, by keeping concurrent versions for the application to merge, or with data types that merge automatically. Last-writer-wins keeps the write with the highest timestamp; it is simple but silently drops concurrent updates and depends on clock accuracy. Vector clocks or version vectors detect when two writes are truly concurrent, so the system can keep both as siblings and let the application merge them, as in the shopping cart described in Amazon's Dynamo paper. CRDTs, such as counters and sets designed to merge deterministically, converge without coordination but only fit data that follows their rules.
+
+### Q: What is two-phase commit, and what are its main drawbacks?
+**Answer:** Two-phase commit (2PC) is a protocol that makes a transaction spanning several nodes either commit on all of them or abort on all of them. In the prepare phase the coordinator asks every participant to vote, and a participant that votes yes durably records that it is ready to commit; in the commit phase the coordinator tells everyone to commit if all votes were yes, or to abort otherwise. Its main drawback is blocking: if the coordinator fails after participants vote yes, they must hold their locks until it recovers. It also adds round trips, so many microservice systems use sagas with compensating actions instead.
+
+### Q: How would you choose consistency levels for different parts of an e-commerce platform?
+**Answer framework:**
+
+1. **List the data and the cost of staleness:** payments, orders and stock levels on one side; reviews, recommendations, view counts and activity feeds on the other.
+2. **Strong where mistakes cost money:** payments, order placement and stock decrements go through a single leader or a consensus-backed store with transactions.
+3. **Eventual where staleness is harmless:** reviews, counts, recommendations and search indexes can lag by seconds and be served from replicas or caches.
+4. **Session guarantees for user-facing flows:** give users read-your-writes on their own cart and profile, for example by reading from the primary or a caught-up replica right after a write.
+5. **Monitor staleness:** track replication lag and alert when it exceeds what the product can tolerate.
+
 ---
 
 **Key Takeaway**: Choose consistency patterns based on your specific requirements. Strong consistency provides guarantees but limits availability, while eventual consistency offers high availability at the cost of temporary inconsistencies. Design your system to handle the chosen consistency model gracefully.

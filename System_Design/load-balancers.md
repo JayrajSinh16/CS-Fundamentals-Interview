@@ -537,6 +537,29 @@ server {
 | **Cost** | Lower | Higher |
 | **Flexibility** | Limited | High |
 
+## 🎯 Interview Questions & Answers
+
+### Q: Layer 4 vs Layer 7 load balancing: when would you pick each?
+**Answer:** A Layer 4 load balancer routes on IP addresses and ports without reading the request content, while a Layer 7 load balancer parses the application protocol, usually HTTP, and routes on paths, hosts, headers or cookies. Layer 4 is faster and cheaper per connection and works for any TCP or UDP protocol, such as databases, game servers or TLS passthrough. Layer 7 uses more CPU because it terminates connections and parses requests, but it enables path-based routing, TLS termination, header rewriting, cookie-based stickiness and per-request retries. Many architectures use both: Layer 4 at the edge for raw scale and Layer 7 behind it for routing.
+
+### Q: How do round robin, least connections and hash-based algorithms differ?
+**Answer:** Round robin sends each new request to the next server in turn, least connections sends it to the server with the fewest active connections, and hash-based algorithms pick a server from a hash of a key such as the client IP or a session ID. Round robin, or weighted round robin for uneven servers, works well when requests are short and similar. Least connections suits long-lived or uneven work such as WebSockets or slow queries. Hashing keeps a client on the same server, which helps local caches, but it can skew load, and with plain modulo hashing most keys move when servers change, which consistent hashing reduces.
+
+### Q: How does a load balancer detect and stop routing to an unhealthy server?
+**Answer:** A load balancer uses health checks: active checks, where it polls an endpoint such as /health at a fixed interval, and passive checks, where it watches real traffic for errors and timeouts. A server is usually marked unhealthy after several consecutive failures and healthy again after several successes, which prevents flapping. Be careful with deep checks: if every server's check depends on a shared database, one database outage can make the load balancer remove every server at once. Connection draining lets in-flight requests finish before a server leaves the pool during a deploy.
+
+### Q: How do you keep the load balancer itself from becoming a single point of failure?
+**Answer:** Run at least two load balancers so that one can take over when the other fails. A common self-managed setup is an active-passive pair sharing a virtual IP through VRRP, for example with keepalived, so the standby claims the IP when heartbeats stop. At larger scale, several active load balancers sit behind DNS with multiple records, or behind anycast and ECMP routing, so traffic spreads across all of them. Managed cloud load balancers build this redundancy in across availability zones.
+
+### Q: How would you load balance a chat service that uses long-lived WebSocket connections?
+**Answer framework:**
+
+1. **Pick the algorithm:** use least connections rather than round robin, because each connection lasts minutes or hours and round robin ignores how many connections a server already holds.
+2. **Pick the layer:** use a Layer 7 balancer that supports the HTTP Upgrade handshake, or a Layer 4 balancer that passes TCP through, and raise idle timeouts while clients send heartbeats so quiet connections are not cut.
+3. **Route messages between servers:** two users in one chat may be connected to different servers, so deliver messages through a pub/sub layer such as Redis Pub/Sub or Kafka, or keep a registry of which server holds each user.
+4. **Handle deploys and failures:** drain connections gradually, and have clients reconnect with exponential backoff and jitter to avoid a reconnect storm.
+5. **Trade-off:** existing connections stay where they are, so new servers fill up slowly; you may need to close some connections on busy servers to rebalance.
+
 ---
 
 **Key Takeaway**: Load balancers are critical for building scalable, highly available systems. Choose the right algorithm and type based on your specific requirements and traffic patterns.
