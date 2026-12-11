@@ -1359,6 +1359,30 @@ if __name__ == "__main__":
     demo_spark_batch_processing()
 ```
 
+## 🎯 Interview Questions & Answers
+
+### Q: How does the MapReduce model process a large dataset?
+**Answer:** MapReduce runs a map function over each block of input to emit key-value pairs, shuffles and sorts those pairs so every value for a key reaches the same reducer, and runs a reduce function per key to produce the output. Map tasks are scheduled near the data they read (data locality), and an optional combiner pre-aggregates map output to shrink the shuffle, often the most expensive step. Failed tasks are simply rerun, because inputs are immutable and intermediate results are written to disk. That disk I/O between stages is also why Hadoop MapReduce is usually slower than in-memory engines such as Spark for multi-stage jobs.
+
+### Q: How does Spark recover lost data after a worker fails?
+**Answer:** Spark recomputes lost partitions from lineage instead of replicating data. Each RDD or DataFrame records the transformations that built it from its parents; transformations are lazy, so Spark plans a DAG of stages and runs it only when an action such as count or write is called. If an executor dies, Spark reruns only the tasks needed to rebuild the missing partitions. Narrow dependencies such as map and filter rebuild from a single parent partition, while wide dependencies such as joins and groupBy rely on shuffle files and may rerun earlier stages if those files were lost. For long lineages, such as iterative jobs, checkpointing to reliable storage cuts the chain.
+
+### Q: Why should batch jobs be idempotent, and how do you make them so?
+**Answer:** Batch jobs get retried after failures and rerun for backfills, so running a job twice on the same input must give the same output, not duplicates. The usual technique is to give each run a well-defined slice of output, such as one date partition, and replace that slice atomically: write to a staging location, then swap or commit it in one step. Inputs should be selected by the run's logical date rather than the current time, so a rerun next week reads the same data. When the target cannot be overwritten, use upserts or MERGE on a natural key instead of plain appends.
+
+### Q: Batch vs stream processing: when would you pick each?
+**Answer:** Pick batch when results can be minutes to hours old and you want simple, high-throughput processing of complete datasets, such as daily reports, billing, model training and backfills. Pick streaming when value depends on reacting within seconds, such as fraud detection, alerting or live dashboards. Batch is easier to build, test and rerun because each run sees a bounded, complete input. Streaming must handle unbounded input, late and out-of-order events, long-lived state and delivery guarantees. Many teams run both, and engines such as Spark (Structured Streaming), Flink and Apache Beam let much of the same logic serve both modes.
+
+### Q: How would you design a nightly job that builds daily sales reports from several terabytes of transactions?
+**Answer framework:**
+
+1. **Clarify:** the deadline for the reports, how late transactions can arrive, the data sources, and who consumes the output.
+2. **Extract:** pull each day's transactions incrementally (from a replica, an export or change data capture) into a data lake as columnar files such as Parquet, partitioned by date.
+3. **Process:** run a Spark job that reads only the day's partition, joins small dimension tables with broadcast joins, and aggregates by category and region; handle hot keys by salting them or by relying on adaptive query execution.
+4. **Orchestrate:** schedule it with a workflow tool such as Airflow, with sensors that wait for upstream data, retries with backoff, and alerts when the deadline is at risk.
+5. **Publish safely:** run data quality checks (row counts, nulls, totals reconciled against the source) before overwriting that date's partition in the warehouse, so reruns and backfills stay idempotent.
+6. **Trade-off:** reports are up to a day stale; if the business needs fresher numbers, run the job more often or add a streaming path.
+
 ---
 
 **Key Takeaway**: Batch processing excels at handling large volumes of data with high throughput, complex transformations, and cost-effectiveness. While it trades latency for throughput, modern frameworks like Spark provide fault tolerance, optimized execution, and unified APIs for both batch and stream processing. The choice between batch and stream processing depends on business requirements for data freshness, processing complexity, and resource constraints.

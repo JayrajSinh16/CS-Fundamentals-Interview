@@ -1207,6 +1207,30 @@ if __name__ == "__main__":
     asyncio.run(demo_authentication_authorization())
 ```
 
+## 🎯 Interview Questions & Answers
+
+### Q: What is the difference between authentication and authorization?
+**Answer:** Authentication verifies who a caller is; authorization decides what that verified identity is allowed to do. Logging in with a password, passkey or single sign-on proves identity and produces a session or token, and authorization then checks that identity's roles, scopes or attributes against a policy on every request. A caller can be authenticated and still be refused: a missing or invalid credential should return 401 Unauthorized, while a valid identity without permission should return 403 Forbidden. Keeping the two separate lets you change login methods without touching permission rules.
+
+### Q: How should a system store user passwords?
+**Answer:** Store only a salted hash from a deliberately slow password-hashing function: Argon2id is the current first choice, with scrypt or bcrypt as accepted alternatives and PBKDF2 where FIPS compliance requires it. Never store plaintext, reversibly encrypted passwords, or fast hashes such as MD5 or SHA-256, because an attacker with a leaked database can test billions of guesses per second against fast hashes on GPUs. Give each password its own random salt, set the cost parameters as high as your login latency allows, and raise them over time. Pair this with breached-password checks and login rate limiting.
+
+### Q: How does the OAuth 2.0 authorization code flow with PKCE work?
+**Answer:** The client redirects the user to the authorization server with a code challenge, a SHA-256 hash of a random secret called the code verifier; after the user logs in and consents, the server redirects back with a short-lived, single-use authorization code. The client exchanges that code plus the original verifier at the token endpoint for tokens. PKCE makes a stolen code useless without the verifier, so current guidance (RFC 9700) requires it for public clients such as SPAs and mobile apps, recommends it for all clients, and advises against the implicit flow. OpenID Connect adds an ID token so the client also learns who the user is.
+
+### Q: Server-side sessions vs JWTs: when would you pick each?
+**Answer:** Pick server-side sessions for a web app that needs instant revocation, and signed tokens such as JWTs when many services or third parties must verify callers without a central store. A session is an opaque random ID in a Secure, HttpOnly, SameSite cookie that maps to state in a shared store such as Redis, so logout takes effect at once but every request needs a lookup. A JWT is verified with only a key but stays valid until it expires, so keep access tokens short-lived, rotate refresh tokens, and keep a denylist of token IDs for urgent revocation. JWT payloads are encoded, not encrypted, so never put secrets in them.
+
+### Q: How would you design authentication for a web app, a mobile app and a set of backend microservices?
+**Answer framework:**
+
+1. **Clarify:** user types (consumers, enterprise SSO), MFA requirements, number of clients and APIs, and how quickly access must be revocable.
+2. **Protocol:** use OpenID Connect on OAuth 2.0 with the authorization code flow plus PKCE for both apps; avoid the implicit and password grants, and never ship client secrets inside apps.
+3. **Tokens:** short-lived access tokens with an audience per API and rotating refresh tokens; for the browser app, a backend-for-frontend can hold tokens server-side and give the browser an HttpOnly session cookie.
+4. **Enforcement:** the API gateway validates tokens (signature against the issuer's published keys, expiry, issuer, audience), each service still checks fine-grained permissions with RBAC or ABAC, and services authenticate to each other with mTLS or client-credentials tokens.
+5. **Hardening:** MFA with TOTP or passkeys (WebAuthn), login rate limiting, breached-password checks, exact redirect URI matching and audit logs.
+6. **Trade-off:** a managed identity provider ships faster and is often safer, but it adds cost and vendor lock-in compared with running your own auth service.
+
 ---
 
 ## 🔗 Related Topics

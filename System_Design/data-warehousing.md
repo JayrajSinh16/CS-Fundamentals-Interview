@@ -1290,6 +1290,30 @@ if __name__ == "__main__":
     asyncio.run(demo_data_warehouse())
 ```
 
+## 🎯 Interview Questions & Answers
+
+### Q: OLTP vs OLAP: how do they differ, and why keep them separate?
+**Answer:** OLTP systems run the business with many short transactions that read or write a few rows by key, need ACID guarantees and millisecond latency, and use normalized, row-oriented schemas, as in PostgreSQL or MySQL. OLAP systems analyze the business with fewer but much heavier queries that scan and aggregate millions or billions of rows of history, typically on columnar storage with denormalized star schemas, as in BigQuery, Snowflake or Redshift. Separating them stops analytical scans from slowing customer-facing transactions. Data usually flows from OLTP to OLAP through batch ETL/ELT or change data capture, so the warehouse usually lags the source, from seconds with streaming CDC to a day with nightly batches.
+
+### Q: Why do data warehouses use columnar storage?
+**Answer:** Columnar storage keeps each column's values together on disk instead of storing whole rows, which suits analytical queries that read a few columns across many rows. A query touching 3 columns of a 100-column table reads only those 3; similar values compress well with dictionary and run-length encoding; and engines can process column batches with vectorized execution and skip blocks using per-block min/max statistics. The cost is slower single-row inserts, updates and point lookups, which is why OLTP databases stay row-oriented and warehouses load data in batches. Parquet and ORC are common columnar file formats.
+
+### Q: What is a star schema, and why is it used for analytics?
+**Answer:** A star schema models analytics data as a central fact table surrounded by dimension tables. Each fact row records a measurable event at a declared grain, such as one order line, with numeric measures (quantity, amount) and foreign keys to dimensions. Dimensions hold the descriptive attributes you filter and group by, such as date, product, customer and store, and are kept denormalized so most queries need one join per dimension. That is simple for analysts and BI tools and fast for warehouse engines. A snowflake schema normalizes dimensions into sub-tables, saving some storage at the cost of more joins.
+
+### Q: How do partitioning and materialized views speed up warehouse queries?
+**Answer:** Partitioning and materialized views both reduce how much data a query reads or recomputes. Partitioning splits a large table, usually by date, so a query that filters on that column scans only the matching partitions (partition pruning); clustering or sort keys order data within partitions so block-level min/max statistics can skip more. A materialized view stores the precomputed result of an expensive aggregation and is refreshed on a schedule or incrementally, trading storage and some staleness for fast dashboard queries; a plain view saves nothing because it reruns its query every time. Pick partition keys that match common filters, and avoid creating many tiny partitions.
+
+### Q: How would you build a sales analytics warehouse fed by a production orders database?
+**Answer framework:**
+
+1. **Clarify:** the questions the business asks, how fresh the data must be (daily or minutes), data volume and growth, and sources beyond the orders database.
+2. **Ingest:** never run analytics on the production primary; extract with change data capture or incremental loads (from a replica if needed) into a staging area or data lake, and keep the raw data immutable.
+3. **Transform:** use ELT inside the warehouse, or ETL when data must be cleaned or masked before loading, to build a star schema with an order-line fact table and date, product, customer and store dimensions; make loads idempotent so reruns don't duplicate rows.
+4. **Store:** columnar tables partitioned by date and clustered on common filters, with materialized views or aggregate tables for dashboards and data marts per team.
+5. **Quality and access:** row-count and freshness checks, alerts on source schema changes, and role-based access with masking for personal data.
+6. **Trade-off:** streaming CDC gives fresher dashboards but costs more and is harder to operate than a nightly batch.
+
 ---
 
 **Key Takeaway**: Data warehousing bridges the gap between operational OLTP systems and analytical OLAP requirements. OLTP systems excel at high-frequency transactions with ACID guarantees, while OLAP systems are optimized for complex analytical queries on large historical datasets. Modern data warehouses combine columnar storage, intelligent partitioning, and cloud-native architectures to provide both performance and scalability for business intelligence and analytics.
