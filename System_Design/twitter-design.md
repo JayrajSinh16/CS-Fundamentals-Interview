@@ -1249,4 +1249,39 @@ spec:
 - **Tweet Delivery Success**: 99.9%
 - **Real-time Message Delivery**: 99.5%
 
+## 🎯 Interview Questions & Answers
+
+### Q: Fan-out on write vs fan-out on read for the home timeline: when would you pick each?
+**Answer:** Use fan-out on write for typical accounts in a read-heavy feed, and fan-out on read for accounts with very large followings; most large designs combine the two. Fan-out on write pushes each new tweet ID into every follower's cached timeline when it is posted, so a timeline read is one cheap cache lookup, but a single tweet can cost millions of writes. Fan-out on read builds the timeline at request time by fetching recent tweets from every followed account and merging them, which saves writes and storage but makes each read slower and more expensive.
+
+### Q: What is the celebrity problem, and how does a hybrid timeline solve it?
+**Answer:** The celebrity problem is the write amplification that fan-out on write causes when an account with millions of followers posts: one tweet becomes millions of timeline writes, which delays delivery and creates load spikes. A hybrid design fans out tweets from ordinary accounts at write time but skips fan-out for accounts above a follower threshold. When a user opens the timeline, the service pulls recent tweets from the few large accounts they follow and merges them with the precomputed list. The threshold is a tunable trade-off between write cost and read latency.
+
+### Q: What should the timeline cache store, and why?
+**Answer:** A common design stores only tweet IDs, often with the author ID, in a capped per-user list in an in-memory store such as Redis, not full tweet bodies. Tweet text, engagement counts and user profiles live in their own caches, so an edit, a delete or a like-count change updates one record instead of millions of timeline copies, and memory use stays small. Lists are capped at a few hundred entries because few users scroll further; older pages fall back to the database. Timelines of inactive users can expire and be rebuilt when they next log in.
+
+### Q: How are trending topics computed?
+**Answer:** Trending topics are terms whose usage is growing unusually fast compared with their own recent baseline, not simply the most-used terms; otherwise evergreen tags would always top the list. A stream processor reads the tweet event stream, counts hashtags and phrases per region in sliding time windows, and scores each term on volume and growth, for example the last hour against earlier hours. Filters then remove spam, bot-driven bursts and blocked terms, and the top terms per region are cached and refreshed every few minutes. At high volume, approximate counters such as a count-min sketch keep memory bounded.
+
+### Q: How would you design the post-tweet path so it returns quickly and still reaches followers within seconds?
+**Answer framework:**
+
+1. **Synchronous part:** validate the tweet, assign a time-sortable ID (for example a Snowflake-style ID of timestamp, worker ID and sequence), write it durably to the tweet store, and return success to the author.
+2. **Publish an event:** put a "tweet created" event on a durable log such as Kafka so every later step runs asynchronously and can be retried.
+3. **Fan-out workers:** read the author's followers in batches and append the tweet ID to each follower's cached timeline, skipping accounts above the celebrity threshold.
+4. **Real-time push:** send the tweet over open WebSocket or push connections to followers who are online.
+5. **Other consumers:** the same event feeds search indexing, trending counters, notifications and moderation.
+6. **Trade-off:** followers see the tweet after a short delay (eventual consistency), so insert it into the author's own timeline at once to give read-your-writes.
+
+### Q: How would you estimate traffic and storage for a Twitter-like service?
+**Answer framework:**
+
+1. **State assumptions:** for example 200M daily active users, 2 tweets per user per day, 200 followers on average, 50 timeline loads per user per day, and 30% of tweets carrying a 2 MB media file. These are interview assumptions, not real company figures.
+2. **Write rate:** 200M × 2 = 400M tweets a day; divided by about 86,400 seconds that is roughly 4,600 tweets per second, and a peak of 3–5× the average gives roughly 15,000–25,000 per second.
+3. **Fan-out load:** 400M tweets × 200 followers = 80B timeline inserts a day, close to 1M per second, which shows why fan-out workers and the timeline cache are the hardest parts to scale.
+4. **Read rate:** 200M × 50 = 10B timeline reads a day, about 115,000 per second, so reads outnumber tweet writes by roughly 25 to 1.
+5. **Storage:** at about 1 KB per tweet with metadata, text adds about 400 GB a day, while media adds 400M × 30% × 2 MB = 240 TB a day, so media dominates and belongs in object storage behind a CDN. Multiply by the replication factor and retention period for the total.
+
+---
+
 This Twitter system design demonstrates how to build a real-time microblogging platform that can handle massive scale while maintaining sub-second response times and near-perfect availability. The architecture emphasizes real-time content distribution, intelligent caching, and efficient timeline generation algorithms.

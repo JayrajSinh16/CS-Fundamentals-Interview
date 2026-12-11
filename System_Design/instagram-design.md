@@ -671,6 +671,38 @@ graph TD
 3. **Async Processing**: Queue heavy operations
 4. **Read Replicas**: Distribute read load
 
+## 🎯 Interview Questions & Answers
+
+### Q: How should an Instagram-like app store and serve photos?
+**Answer:** Store the image files in object storage such as Amazon S3 and keep only metadata (owner, caption, dimensions, storage keys) in the database, because images are large, immutable blobs that would bloat a database. At upload, generate several sizes and efficient formats such as WebP so each device downloads only what it needs. Serve everything through a CDN using URLs that include a content hash or version: a file never changes under the same URL, so edges can cache it for a long time, and an edited image simply gets a new URL.
+
+### Q: How do Stories disappear after 24 hours?
+**Answer:** Each Story is stored with an expiry time, and every read path filters out Stories past that time, so they vanish on schedule even if cleanup runs late. Physical deletion happens in the background: a database TTL (Cassandra and DynamoDB both support expiring data) or a scheduled job removes the rows, and a storage lifecycle rule deletes the media or moves it to the owner's archive if the product keeps one. Because Stories are viewed heavily in their first hours, the list of active Stories per account is a good fit for an in-memory cache.
+
+### Q: How would you shard post data and generate post IDs?
+**Answer:** Shard post metadata by the author's user ID, so one user's posts live together and a profile page reads a single shard. Generate 64-bit IDs that sort by time and embed the shard, for example a millisecond timestamp, a logical shard ID and a per-shard sequence; Instagram's engineering blog described a scheme of this kind built on PostgreSQL. Many logical shards map onto fewer physical servers, so capacity grows by moving logical shards instead of rehashing data. Avoid sharding by creation date, because every new post would land on the newest shard and make it a write hotspot.
+
+### Q: Chronological vs ranked feed: what are the trade-offs, and how is a ranked feed built?
+**Answer:** A chronological feed is simple, predictable and cheap to serve, while a ranked feed shows the posts a user is most likely to care about at the cost of more infrastructure and less transparency. Chronological order works well until users follow many accounts and miss posts from close friends. A ranked feed is usually built in stages: gather a few hundred to a few thousand candidate posts, score each with a model that predicts actions such as like, comment or save from signals like relationship strength, post age and past behavior, then apply rules for diversity and de-duplication before returning a page.
+
+### Q: How would you design the home feed so it loads in under 200 ms?
+**Answer framework:**
+
+1. **Precompute candidates:** keep a per-user list of recent post IDs in a cache such as Redis, filled by fan-out on write for ordinary accounts, and merge in posts from very large accounts at read time.
+2. **Rank cheaply:** score only the candidate list with a lightweight model and precomputed features, or rank in the background for active users and cache the result for a few minutes.
+3. **Hydrate from caches:** fetch post metadata, author profiles and counts with batched multi-get calls to caches, and go to the database only on misses.
+4. **Return media as CDN URLs:** the response carries image URLs sized for the device, never image bytes, so the API payload stays small and images load in parallel from the edge.
+5. **Paginate and prefetch:** use a cursor for the next page, and let the client prefetch that page and its images while the user scrolls.
+
+### Q: How would you estimate storage and request rates for an Instagram-like service?
+**Answer framework:**
+
+1. **State assumptions:** for example 500M daily active users, 100M new photos a day at about 1 MB each, resized copies that add about 50% to each original, and 100 feed posts viewed per user per day. These are interview assumptions, not Instagram's real figures.
+2. **Write rate:** 100M uploads divided by about 86,400 seconds is roughly 1,200 uploads per second on average, so plan for 3,000–4,000 at peak.
+3. **Read rate:** 500M × 100 = 50B post views a day, about 580,000 per second; if each feed request returns 10 posts, that is about 58,000 feed requests per second, plus image fetches served mostly by the CDN.
+4. **Storage:** 100M × 1 MB = 100 TB of originals a day; resized copies bring it to about 150 TB a day, or about 55 PB a year before replication. Metadata at about 1 KB per post is only about 100 GB a day.
+5. **Conclusion:** reads outnumber uploads by several hundred to one, so the design leans on caches and the CDN, and media storage is the main cost.
+
 ---
 
 **Key Insights**: Instagram's success comes from optimizing for read-heavy workloads, efficient image delivery, and smart feed generation algorithms that balance relevance with performance.

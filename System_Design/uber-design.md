@@ -1323,4 +1323,39 @@ spec:
 - **Data Accuracy**: <0.1% location tracking errors
 - **Security Incidents**: Zero major data breaches
 
+## 🎯 Interview Questions & Answers
+
+### Q: How does a geohash help a ride-hailing app find nearby drivers?
+**Answer:** A geohash encodes a latitude and longitude as a short string in which each extra character narrows the cell, so points that share a prefix are close together. The location service stores each available driver under the cell of their latest position (precision 6 is roughly 1.2 km by 0.6 km) and, for a ride request, reads the rider's cell plus its eight neighbours. The neighbours matter because two nearby points can fall on opposite sides of a cell edge and share no prefix. Candidates are then ranked by exact distance or road ETA.
+
+### Q: Geohash, quadtree or H3: when would you pick each?
+**Answer:** Use a geohash for simplicity, a quadtree when driver density varies widely, and H3 when you want even-sized cells for neighbour searches and zone statistics. Geohash cells are fixed rectangles that work well as keys in Redis or a database, but their width in metres shrinks toward the poles and every search must cover neighbouring cells. A quadtree splits a cell only when it holds too many drivers, so dense city centres get small cells, but it lives in memory and must be updated as drivers move. H3 uses hexagons whose six neighbours are all about the same distance away, which suits ring searches and per-cell surge counts.
+
+### Q: How does the matching service assign a driver without sending the same driver to two riders?
+**Answer framework:**
+
+1. **Find candidates:** query the geo index for available drivers near the pickup point, and widen the radius if too few come back.
+2. **Rank:** order candidates by road ETA rather than straight-line distance, then weigh factors such as vehicle type, rating and acceptance rate.
+3. **Reserve atomically:** mark the chosen driver as reserved with a compare-and-set or a lock that has a short TTL, so a concurrent request cannot claim the same driver.
+4. **Offer and time out:** send the offer to the driver; if they decline or do not answer within a few seconds, release the reservation and offer the next candidate.
+5. **Trade-off:** matching each request on arrival is fast, while batching requests for a second or two and solving the assignment together can lower total pickup time at the cost of a short delay.
+
+### Q: How would you estimate the load created by driver location updates?
+**Answer framework:**
+
+1. **State assumptions:** say 5 million drivers are online at peak and each sends a GPS update every 4 seconds, at about 100 bytes per update. These are round numbers for the exercise, not real company figures.
+2. **Write rate:** 5,000,000 / 4 = 1.25 million updates per second at peak.
+3. **Bandwidth:** 1.25 million × 100 bytes = 125 MB/s of ingest before protocol overhead.
+4. **Hot state:** only the latest position per driver must stay in memory: 5 million × 100 bytes = 500 MB, small enough for a sharded in-memory store.
+5. **History:** keeping every update at the peak rate for a whole day would take 125 MB/s × 86,400 s, about 10.8 TB, an upper bound because off-peak traffic is lower. A common design writes history asynchronously through a log such as Kafka to cheap storage, or keeps only points recorded during trips.
+6. **Conclusion:** write throughput, not the size of the current state, is the bottleneck, so shard the location service by region or geo cell.
+
+### Q: How does surge pricing work in a ride-hailing design?
+**Answer:** Surge pricing raises a fare multiplier in an area when ride requests outpace available drivers, which dampens demand and draws drivers toward that area. A common design divides each city into zones or hexagon cells, counts open requests and idle drivers per cell over a short window, and maps the demand-to-supply ratio to a capped multiplier. Smoothing across neighbouring cells and over time stops prices from flickering. Most designs lock the quoted fare when the rider confirms, so later surge changes do not alter that trip.
+
+### Q: Which parts of a ride-hailing system need strong consistency, and which can be eventually consistent?
+**Answer:** Trip state, driver assignment and payments need strong consistency, while live driver locations and surge values can be eventually consistent. A driver must not be assigned two trips, a trip must move through its states (requested, accepted, in progress, completed) exactly once, and a rider must not be charged twice, so those writes go through a transactional store or a single writer per key, with idempotency keys on payments. A location that is a few seconds old only shifts an ETA slightly and the next update replaces it, so location data favours availability and low latency.
+
+---
+
 This Uber system design demonstrates how to build a global ride-hailing platform that can handle massive scale while maintaining real-time responsiveness, accurate location tracking, and reliable payment processing. The architecture emphasizes geographic distribution, intelligent matching algorithms, and dynamic pricing optimization.

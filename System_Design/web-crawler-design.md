@@ -737,6 +737,40 @@ public class CrawlerWorker {
 }
 ```
 
+## 🎯 Interview Questions & Answers
+
+### Q: How would you design a distributed web crawler?
+**Answer framework:**
+
+1. **Clarify:** scope (the whole web or a set of sites), pages per day or month, content types, how often pages are recrawled and what the stored pages are used for.
+2. **Pipeline:** seed URLs go into a URL frontier; fetchers take URLs, resolve DNS through a cache, download pages and pass them to parsers that extract text and links.
+3. **URL filter:** normalize each extracted link and check a URL-seen store before adding it to the frontier; a Bloom filter saves memory, but its false positives mean a few new URLs are never fetched.
+4. **Partitioning:** assign each host to one worker by hashing the hostname, so that worker owns the host's queue and politeness timer and no cross-worker coordination is needed per request.
+5. **Storage:** write raw pages to blob storage and URL state and metadata to a database, and persist the frontier so a crashed worker can resume.
+6. **Trade-off:** host-based partitioning keeps politeness simple, but a few very large sites can overload the workers that own them, so those hosts may need dedicated workers.
+
+### Q: How does a URL frontier balance priority and politeness?
+**Answer:** A common design, described for the Mercator crawler, uses two layers of queues: front queues ordered by priority and back queues that each hold URLs for a single host. A prioritizer places each URL in a front queue by importance, for example link-based rank or how often the page changes. A router moves URLs from the front queues into the back queue for their host, and a min-heap keyed by each host's next allowed fetch time tells a fetcher which host it may contact next. After each fetch, the host's next allowed time moves forward by a delay, often a multiple of the last response time.
+
+### Q: How should a crawler interpret robots.txt?
+**Answer:** Fetch /robots.txt for each host (scheme, host and port) before crawling it, apply the group for your crawler's user agent, and let the most specific matching rule decide. Under RFC 9309 the longest matching Allow or Disallow path wins, Allow wins a tie, and the `User-agent: *` group applies only when no group names your crawler. A 4xx response means no restrictions, but a 5xx response or network failure means you should assume everything is disallowed. Cache the file, typically for no more than 24 hours. Crawl-delay is a non-standard extension that some crawlers honour and others ignore.
+
+### Q: Exact hashing or SimHash: when would you use each to detect duplicate pages?
+**Answer:** Use an exact hash to catch identical copies and SimHash (or MinHash) to catch near-duplicates that differ only in ads, dates or navigation. An exact fingerprint of the normalized text, such as a 64-bit hash or SHA-256, is cheap to compute and needs one lookup, but changing a single character changes it completely. SimHash gives similar documents fingerprints that differ in only a few bits, so pages within a small Hamming distance (for example 3 of 64 bits) count as duplicates; finding them needs extra index tables, which costs memory and CPU. Many crawlers run the exact check first and the near-duplicate check second.
+
+### Q: What are crawler traps, and how do you avoid them?
+**Answer:** A crawler trap is a site structure that produces an endless supply of distinct URLs, such as a calendar with a "next month" link that never ends, session IDs in URLs, endless combinations of filter parameters, or relative links that keep nesting paths. Traps waste crawl budget and can stall a host's queue. Defences include a maximum URL length and path depth, a per-host page budget, stripping known session and tracking parameters, spotting repeated path segments, and skipping pages whose content hash has already been seen. Some traps are deliberate, so the per-host budget is the safety net for whatever pattern rules miss.
+
+### Q: How would you estimate the resources needed to crawl one billion pages a month?
+**Answer framework:**
+
+1. **State assumptions:** 1 billion pages per month, 100 KB per page on average, about 1 second per fetch including DNS and connection setup, and a 2× peak factor. These are round numbers for the exercise, not measured figures.
+2. **Fetch rate:** a month is about 2.6 million seconds, so 1,000,000,000 / 2,600,000 is about 385 pages per second on average and roughly 800 at peak.
+3. **Bandwidth:** 385 pages/s × 100 KB is about 38.5 MB/s, or roughly 310 Mbit/s on average before compression.
+4. **Concurrency:** by Little's law, requests in flight = rate × latency, so about 385 × 1 s, or 400 open connections, rising to about 800 at peak; with one connection per host, hundreds of distinct hosts must be active at once.
+5. **Storage:** 1 billion × 100 KB = 100 TB of raw HTML per month before compression and replication. The URL-seen set is small by comparison: a Bloom filter with a 1% false-positive rate needs about 9.6 bits per URL, roughly 1.2 GB for a billion URLs.
+6. **Conclusion:** network waits and politeness limits, more than CPU, usually cap throughput, so use asynchronous fetchers and spread the frontier across many hosts.
+
 [Continue to Part 2: Advanced Components & Implementation →](./web-crawler-implementation.md)
 
 ---

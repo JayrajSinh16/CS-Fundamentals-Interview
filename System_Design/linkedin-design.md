@@ -1110,4 +1110,33 @@ spec:
 - **Premium Conversion**: 8% of users upgrade to premium
 - **Recruiter Engagement**: 40% of recruiters active weekly
 
+## 🎯 Interview Questions & Answers
+
+### Q: How do you find whether another member is a 1st, 2nd or 3rd-degree connection?
+**Answer:** Keep each member's 1st-degree connections as a sorted adjacency list and answer degree queries with lookups and set intersections rather than a full graph search. B is 1st-degree to A if B is in A's list, and 2nd-degree if the two lists share at least one member. For 3rd degree, expand one hop from each side and check whether any of A's connections is connected to any of B's connections; searching from both ends touches far fewer nodes than a three-hop search from A alone. Many designs also cache each active member's 2nd-degree set, because search results show a degree badge on every row.
+
+### Q: Graph database or sharded adjacency lists: which fits a professional network's connection graph?
+**Answer:** For hundreds of millions of members where most queries go one or two hops, a common choice is adjacency lists partitioned by member ID and held in memory, backed by a durable store; a general-purpose graph database often fits smaller graphs or deeper, ad hoc traversals. Adjacency lists make "connections of A" a single-shard read and a 2nd-degree check a merge of two lists. The cost is that multi-hop queries fan out across shards, so systems cache hot lists or 2nd-degree sets. Graph databases offer expressive traversal queries, but splitting one graph across many machines is hard because edges cross partitions.
+
+### Q: How does a People You May Know feature generate suggestions?
+**Answer:** It gathers candidates from the graph and from shared context, then ranks them with a model. The main source is friends of friends: members two hops away, scored by how many mutual connections they share. Other sources add people from the same company, school or industry and people who viewed each other's profiles. A ranking model predicts the chance that an invitation is sent and accepted, and filters remove existing connections, pending requests, blocked members and dismissed suggestions. Candidate generation for all members usually runs as a batch job, with an online step that refreshes results after new connections.
+
+### Q: How would you design the home feed for a professional network?
+**Answer framework:**
+
+1. **Clarify:** ranked or chronological, how fresh the feed must be, and how many followers the largest authors and company pages have.
+2. **Write path:** store each post once, keyed by post ID, append the ID to the author's recent-activity list, and publish an event to a queue for indexing and notifications.
+3. **Candidate generation:** use fan-out on write (push post IDs into followers' feed lists) for ordinary authors and fan-out on read (pull recent posts at request time) for authors with very large followings, then merge both sources.
+4. **Ranking:** score candidates with a model that predicts engagement such as comments or dwell time, then apply rules for diversity, freshness and posts already seen.
+5. **Serving:** cache the ranked page per member with a short TTL and paginate with a cursor rather than an offset, so new posts do not shift pages.
+6. **Trade-off:** push gives fast reads but expensive writes for popular authors, and pull keeps writes cheap but adds read latency; the hybrid limits both costs.
+
+### Q: How should accepting a connection request update both members' networks?
+**Answer:** Treat the connection as one undirected edge that appears in both members' lists, and make the accept operation idempotent so retries cannot create duplicates or half-written edges. A common approach writes the accepted edge once, keyed by the ordered pair of member IDs, as the source of truth, then updates each member's adjacency list from an event with an idempotent consumer, which matters when the two lists live on different shards. A unique constraint on the ordered pair stops duplicate requests in either direction, and when two members invite each other at the same time, the second invite can be treated as an acceptance.
+
+### Q: How would you build a feature that shows members who viewed their profile?
+**Answer:** Record each profile view as an event, process it asynchronously and serve a per-member list of recent viewers. The profile service publishes a view event (viewer, viewee, time, viewer's privacy mode) to a log such as Kafka, so the page load never waits on the write. A consumer drops repeat views from the same viewer within a time window, applies privacy settings (for example, showing private-mode viewers only as an anonymous entry), and appends to the viewee's list in a key-value or wide-column store with a retention limit. View counts for dashboards come from the same stream.
+
+---
+
 This LinkedIn system design demonstrates how to build a professional networking platform that scales to hundreds of millions of users while maintaining performance, reliability, and user experience. The architecture emphasizes real-time interactions, personalized content delivery, and professional relationship management.
