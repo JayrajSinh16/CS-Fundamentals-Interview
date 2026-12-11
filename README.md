@@ -1,126 +1,83 @@
-# 🎯 CS Fundamentals - Technical Interview Preparation Repository
+# CS Fundamentals Interview Questions & Answers
 
-> **Your one-stop repository for mastering Computer Science fundamentals and acing technical interviews**
+**210+ topics** of computer science fundamentals for technical interviews and campus placements: **Computer Networks, Operating Systems, DBMS & SQL, OOP & Java, System Design and REST APIs**. Every topic has a clear explanation, diagrams, code you can run, and interview questions with model answers.
 
-[![Contributions Welcome](https://img.shields.io/badge/contributions-welcome-brightgreen.svg?style=flat)](https://github.com/JayrajSinh16/CS-Fundamentals-Interview/issues)
+[![Read online](https://img.shields.io/badge/read-online-3949ab?style=flat)](https://jayrajsinh16.github.io/CS-Fundamentals-Interview/)
+[![GitHub stars](https://img.shields.io/github/stars/JayrajSinh16/CS-Fundamentals-Interview?style=flat)](https://github.com/JayrajSinh16/CS-Fundamentals-Interview/stargazers)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
+[![Contributions welcome](https://img.shields.io/badge/contributions-welcome-brightgreen.svg?style=flat)](./CONTRIBUTING.md)
 
-## 🚀 Why This Repository?
+> **Read it as a website:** [jayrajsinh16.github.io/CS-Fundamentals-Interview](https://jayrajsinh16.github.io/CS-Fundamentals-Interview/), with search, dark mode and one page per topic.
+>
+> ⭐ If this helps your preparation, **star the repo** so other people can find it too.
 
-This repository is specifically designed for **interview preparation** and **quick revision** of core CS fundamentals. Each topic includes:
-- ✅ **Interview-focused explanations** with real-world examples
-- ✅ **Common interview questions** and answers
-- ✅ **Practical code examples** and implementations
-- ✅ **Quick reference materials** for last-minute revision
-- ✅ **Topic-wise organization** for targeted learning
+## Subjects
 
-## 📚 Subject Coverage
+| Subject | Topics | What it covers |
+|---------|:------:|----------------|
+| [Computer Networks](./CN/) | 35 | OSI and TCP/IP models, IP addressing and subnetting, TCP vs UDP, the TCP handshake, flow and congestion control, DNS, HTTP/HTTPS, TLS, NAT, routing, ARP, DHCP |
+| [Operating Systems & COA](./OS_COA/) | 15 | Processes and threads, CPU scheduling, critical sections, semaphores and mutexes, deadlocks, paging, segmentation, virtual memory, thrashing, cache memory |
+| [DBMS & SQL](./DBMS/) | 20 | ACID, normalization, keys, indexes, transactions and locking, SQL joins, subqueries, query optimization, sharding vs replication, SQL vs NoSQL |
+| [OOP & Java](./OOPS/) | 30 | The four pillars of OOP, interfaces vs abstract classes, JDK/JRE/JVM, memory management and garbage collection, collections, multithreading, exceptions, Java 8+ |
+| [System Design](./System_Design/) | 63 | Scalability, CAP theorem, load balancers, caching, sharding and replication, message queues, microservices patterns, stream processing, and case studies (Twitter, WhatsApp, YouTube, Uber, Instagram, LinkedIn, web crawler) |
+| [REST API Design](./REST_API/) | 47 | REST principles, HTTP methods and status codes, authentication (JWT, OAuth 2.0), CORS, idempotency, pagination, rate limiting, caching, versioning, testing |
 
-### 🌐 [Computer Networks](./CN/)
-**35 topics** covering networking fundamentals to advanced concepts
-- Network Models (OSI, TCP/IP)
-- IP Addressing, Subnetting & CIDR
-- Routing Algorithms & Protocols
-- Socket Programming (detailed implementation)
-- Network Security & Performance
-- Application Layer Protocols
+Planned for Operating Systems & COA: file systems, disk scheduling, and computer architecture beyond caches (pipelining, RISC vs CISC, interrupts, RAID).
 
-### 🗄️ [Database Management Systems](./DBMS/)
-**20 essential topics** for database interviews
-- ACID Properties & Transaction Management
-- SQL Queries, JOINs & Optimization
-- Database Keys & Normalization
-- Indexing & Query Performance
-- Concurrency Control & Deadlocks
-- NoSQL vs SQL comparison
+## Most Asked Topics
 
-### ☕ [Object-Oriented Programming & Java](./OOPS/)
-**30 core topics** covering OOP principles and Java specifics
-- Four Pillars of OOP (detailed coverage)
-- Java Memory Management & GC
-- Collections Framework
-- Multithreading & Concurrency
-- Exception Handling
-- Java 8+ Features
+Short on time? Start with these.
 
-### 🖥️ [Operating Systems & Computer Architecture](./OS_COA/)
-**15 fundamental topics** for system-level interviews
-- Process vs Thread Management
-- CPU Scheduling Algorithms
-- Memory Management & Virtual Memory
-- Synchronization & Deadlock Prevention
-- Inter-Process Communication
-- Cache Memory & Mapping Techniques
+- **Networks:** [OSI model](./CN/osi-model.md) · [TCP vs UDP](./CN/tcp-vs-udp.md) · [TCP handshake](./CN/tcp-handshake-termination.md) · [DNS](./CN/dns.md) · [HTTP vs HTTPS](./CN/http-https.md) · [Subnetting](./CN/subnetting-cidr.md)
+- **Operating Systems:** [Process vs thread](./OS_COA/process-vs-thread.md) · [CPU scheduling](./OS_COA/cpu-scheduling.md) · [Semaphores vs mutex](./OS_COA/semaphores-mutex.md) · [Deadlocks](./OS_COA/deadlock-management.md) · [Paging](./OS_COA/paging.md) · [Virtual memory](./OS_COA/virtual-memory.md)
+- **DBMS:** [ACID](./DBMS/acid-properties.md) · [Normalization](./DBMS/normalization.md) · [Indexes](./DBMS/types-of-indexes.md) · [SQL joins](./DBMS/sql-joins.md) · [Concurrency problems](./DBMS/concurrency-problems.md) · [SQL vs NoSQL](./DBMS/sql-vs-nosql.md)
+- **OOP & Java:** [Encapsulation](./OOPS/encapsulation.md) · [Inheritance](./OOPS/inheritance.md) · [Polymorphism](./OOPS/polymorphism.md) · [Abstraction](./OOPS/abstraction.md) · [Interfaces](./OOPS/interfaces.md) · [Garbage collection](./OOPS/garbage-collection.md)
+- **System Design:** [Scalability](./System_Design/scalability.md) · [CAP theorem](./System_Design/cap-theorem.md) · [Load balancers](./System_Design/load-balancers.md) · [Caching strategies](./System_Design/caching-strategies.md) · [Sharding](./System_Design/sharding-strategies.md) · [Interview tips](./System_Design/interview-tips.md)
+- **REST APIs:** [REST principles](./REST_API/rest-principles.md) · [HTTP methods](./REST_API/http-methods.md) · [Status codes](./REST_API/http-status-codes.md) · [JWT](./REST_API/jwt-tokens.md) · [Idempotency](./REST_API/idempotency.md) · [Question bank](./REST_API/interview-questions.md)
 
-> File systems & disk scheduling, and Computer Architecture topics beyond cache memory (pipelining, RISC vs CISC, interrupts, RAID, etc.), are planned but not written yet.
+## Study Plans
 
-### 🌐 [REST API Design & Development](./REST_API/)
-**47 practical topics** for backend and API interviews
-- REST Principles & HTTP Fundamentals
-- API Security (JWT, OAuth2, CORS)
-- Caching & Performance Optimization
-- Microservices & API Gateway
-- Testing & Documentation
-- Real-world Implementation Patterns
+### One week before your interview
 
-### 🏗️ [System Design](./System_Design/)
-**63 topics** from building blocks to full case studies
-- Scalability, Reliability, CAP Theorem & Consistency Patterns
-- Load Balancers, API Gateway, CDN & Message Queues
-- Database Replication, Sharding & Caching Strategies
-- Stream & Batch Processing, Search Systems
-- Microservices Patterns (Service Discovery, Circuit Breaker, CQRS, Event Sourcing)
-- Case Studies: Twitter, Instagram, WhatsApp, YouTube, Uber, LinkedIn, Web Crawler
+| Day | Focus | Read |
+|:---:|-------|------|
+| 1 | Network models and transport | [OSI model](./CN/osi-model.md), [TCP/IP model](./CN/tcp-ip-model.md), [TCP vs UDP](./CN/tcp-vs-udp.md), [TCP handshake](./CN/tcp-handshake-termination.md) |
+| 2 | The web stack | [DNS](./CN/dns.md), [HTTP/HTTPS](./CN/http-https.md), [SSL/TLS](./CN/ssl-tls.md), [IP addressing](./CN/ip-addressing.md), [Subnetting](./CN/subnetting-cidr.md) |
+| 3 | Processes and concurrency | [Process vs thread](./OS_COA/process-vs-thread.md), [CPU scheduling](./OS_COA/cpu-scheduling.md), [Critical section](./OS_COA/critical-section.md), [Semaphores and mutexes](./OS_COA/semaphores-mutex.md), [Deadlocks](./OS_COA/deadlock-management.md) |
+| 4 | Memory | [Paging](./OS_COA/paging.md), [Segmentation](./OS_COA/segmentation.md), [Virtual memory](./OS_COA/virtual-memory.md), [Thrashing](./OS_COA/thrashing.md), [Cache memory](./OS_COA/cache-memory.md) |
+| 5 | Databases | [ACID](./DBMS/acid-properties.md), [Normalization](./DBMS/normalization.md), [Indexes](./DBMS/types-of-indexes.md), [SQL joins](./DBMS/sql-joins.md), [Locking](./DBMS/locking-mechanisms.md) |
+| 6 | OOP and Java | [Encapsulation](./OOPS/encapsulation.md), [Inheritance](./OOPS/inheritance.md), [Polymorphism](./OOPS/polymorphism.md), [Abstraction](./OOPS/abstraction.md), [Collections](./OOPS/collections-framework.md), [Exceptions](./OOPS/exception-hierarchy.md) |
+| 7 | System design basics | [Scalability](./System_Design/scalability.md), [CAP theorem](./System_Design/cap-theorem.md), [Load balancers](./System_Design/load-balancers.md), [Caching](./System_Design/caching-strategies.md), then one case study such as [Twitter](./System_Design/twitter-design.md) |
 
-## 🎯 Perfect For
+### The night before
 
-- **🎓 College Students** preparing for campus placements
-- **💼 Working Professionals** switching roles or preparing for promotions
-- **🔄 Career Changers** entering the tech industry
-- **📖 Quick Revision** before important interviews
-- **🏢 Interview Preparation** for companies like Google, Microsoft, Amazon, etc.
+Skim only the **Interview Questions** section at the end of each page you studied, plus the quick references: [HTTP methods cheat sheet](./REST_API/http-methods-cheat.md) and [status codes](./REST_API/status-codes-quick.md).
 
-## 🗂️ Repository Structure
+## What Every Page Includes
+
+- A short summary, then the theory with diagrams and comparison tables
+- Code examples you can run (Python, Java, C, SQL)
+- Interview questions with model answers
+- Links to related topics
+
+Who it's for: students preparing for campus placements, engineers preparing for interviews at product companies, and anyone who wants a quick, accurate revision of CS fundamentals.
+
+## Repository Structure
 
 ```
 CS-Fundamentals-Interview/
-├── CN/                    # Computer Networks
-├── DBMS/                  # Database Management Systems
-├── OOPS/                  # Object-Oriented Programming & Java
-├── OS_COA/                # Operating Systems & Computer Architecture
-├── REST_API/              # REST API Design & Development
-├── System_Design/         # System Design concepts & case studies
-└── README.md              # This file
+├── CN/               # Computer Networks
+├── OS_COA/           # Operating Systems & Computer Architecture
+├── DBMS/             # Database Management Systems & SQL
+├── OOPS/             # Object-Oriented Programming & Java
+├── System_Design/    # System design concepts & case studies
+├── REST_API/         # REST API design & development
+└── website/          # Builds the website version of these pages
 ```
 
-Each folder contains:
-- 📖 **Detailed README** with topic index
-- 📝 **Individual topic files** with explanations and examples
-- ❓ **Interview questions** and model answers
-- 💻 **Code implementations** where applicable
+Each subject folder has a `README.md` with its full topic list.
 
-## 🚀 Quick Start Guide
-
-1. **Choose your subject** based on upcoming interviews
-2. **Start with the README** in each folder for topic overview
-3. **Focus on weak areas** using the detailed topic files
-4. **Practice with interview questions** provided in each topic
-5. **Use quick reference materials** for last-minute revision
-
-## 📈 How to Use This Repository
-
-### For Interview Preparation:
-1. **2-3 Days Before**: Review topic indexes and identify weak areas
-2. **1 Day Before**: Use quick reference materials and cheat sheets
-3. **Day Of Interview**: Review common interview questions
-
-### For Learning:
-1. **Start with fundamentals** in each subject
-2. **Progress systematically** through related topics
-3. **Practice coding examples** and implement concepts
-4. **Test knowledge** with interview questions
-
-## 🤝 Contributing
+## Contributing
 
 Found an error? Want to add a topic? Contributions are welcome!
 
@@ -128,18 +85,12 @@ Found an error? Want to add a topic? Contributions are welcome!
 2. Make your change, following the page format and checklist in **[CONTRIBUTING.md](./CONTRIBUTING.md)**
 3. Open a Pull Request. `main` is protected, so every change is reviewed by the maintainer before it is merged
 
-## 📞 Connect & Support
+## Support
 
-- 🐛 **Found a bug?** [Open an issue](https://github.com/JayrajSinh16/CS-Fundamentals-Interview/issues)
-- 💡 **Have a suggestion?** [Open an issue](https://github.com/JayrajSinh16/CS-Fundamentals-Interview/issues)
-- ⭐ **Found this helpful?** Give it a star!
+- **Found a mistake?** [Open an issue](https://github.com/JayrajSinh16/CS-Fundamentals-Interview/issues)
+- **Have a question or a topic request?** [Start a discussion](https://github.com/JayrajSinh16/CS-Fundamentals-Interview/discussions)
+- **Found it useful?** ⭐ Star the repo and share it with friends who are preparing for interviews
 
-## 📄 License
+## License
 
 This project is licensed under the [MIT License](./LICENSE).
-
----
-
-### 🎯 Remember: "Success in interviews comes from understanding fundamentals deeply, not memorizing answers!"
-
-**Happy Learning & Best of Luck! 🚀**
