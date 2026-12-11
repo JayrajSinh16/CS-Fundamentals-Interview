@@ -62,16 +62,27 @@ jobs:
     if: github.event_name == 'push' || inputs.submit_all
     needs: deploy
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      # A run that is still queued when a newer push arrives gets cancelled, so
+      # diff from the last successful run rather than from this push's parent.
+      # Otherwise the pages from a cancelled run would never be submitted.
       - name: Notify search engines of changed pages
         if: github.event_name == 'push'
         env:
+          GH_TOKEN: ${{ github.token }}
           BEFORE: ${{ github.event.before }}
           AFTER: ${{ github.sha }}
-        run: python3 website/indexnow.py $(git diff --name-only "$BEFORE" "$AFTER" 2>/dev/null || true)
+        run: |
+          LAST=$(gh run list --workflow website.yml --branch main --status success --limit 1 --json headSha --jq '.[0].headSha // empty')
+          BASE=${LAST:-$BEFORE}
+          echo "Pages changed between $BASE and $AFTER"
+          python3 website/indexnow.py $(git diff --name-only "$BASE" "$AFTER" 2>/dev/null || true)
       - name: Notify search engines of every page
         if: github.event_name == 'workflow_dispatch'
         run: python3 website/indexnow.py --all
