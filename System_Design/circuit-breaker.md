@@ -950,6 +950,29 @@ if __name__ == "__main__":
     asyncio.run(demo_circuit_breaker())
 ```
 
+## 🎯 Interview Questions & Answers
+
+### Q: What is the circuit breaker pattern, and what problem does it solve?
+**Answer:** A circuit breaker wraps calls to a dependency and, once failures cross a threshold, stops making those calls for a while and fails fast instead. It prevents cascading failure: without it, callers keep waiting on a slow or dead service, their threads and connections fill up, and they become unavailable too. Failing fast frees those resources, lets the caller return a fallback, and gives the struggling dependency time to recover instead of being flooded with requests.
+
+### Q: How do the closed, open and half-open states work?
+**Answer:** In the closed state, calls pass through and the breaker records successes and failures. When the failure rate or slow-call rate crosses its threshold, the breaker opens and rejects calls immediately for a wait period. After that period it becomes half-open and lets a small, limited number of trial calls through. If they succeed it closes again; if they fail it reopens and starts a new wait. Limiting the trial calls matters, because releasing all traffic at once can knock the recovering service over again.
+
+### Q: How do you decide when a circuit breaker should trip?
+**Answer:** Trip on a failure rate over a sliding window rather than a raw count, and only after a minimum number of calls, so one or two errors at low traffic don't open it. Windows can be count-based (the last N calls) or time-based (the last N seconds); Resilience4j supports both, plus a separate slow-call-rate threshold. Count timeouts, connection errors and 5xx responses as failures, but not client errors such as 400 or 404, which say nothing about the dependency's health. Use a separate breaker per dependency and tune thresholds from real traffic.
+
+### Q: Circuit breaker vs retry: how do they differ, and how do you combine them?
+**Answer:** A retry assumes a failure is brief and tries again; a circuit breaker assumes the failure will last and stops trying for a while. Retries on their own make an outage worse by multiplying load on a failing service. A common arrangement puts the retry outside the breaker, so the breaker records every attempt and, once it opens, the remaining attempts fail fast. Keep retries few, with backoff and jitter, and configure the retry not to retry the breaker's "call not permitted" rejection.
+
+### Q: Your product page calls a recommendations service that keeps timing out. How would you keep the page working?
+**Answer framework:**
+
+1. **Set a tight timeout:** wait only as long as recommendations are worth, such as a few hundred milliseconds, instead of a client library's default.
+2. **Add a circuit breaker:** wrap the call so repeated timeouts open the circuit and later requests skip the call immediately.
+3. **Define a fallback:** show cached or generic popular items, or hide the widget; the page must not depend on an optional feature.
+4. **Isolate resources:** use a bulkhead, meaning a separate bounded thread or connection pool, so slow recommendation calls can't starve product and price lookups.
+5. **Monitor and fix:** alert on breaker state changes and fallback rate, and track down the root cause in the recommendations service.
+
 ---
 
 **Key Features:**

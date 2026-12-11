@@ -1172,6 +1172,30 @@ services:
       - "8500:8500"
 ```
 
+## 🎯 Interview Questions & Answers
+
+### Q: What is a microservices architecture, and what does it cost you?
+**Answer:** A microservices architecture splits an application into small services that each own one business capability and its data, and that can be deployed and scaled independently. Teams gain faster independent releases, fault isolation and the ability to scale hot paths on their own. The cost is distributed-systems complexity: network calls can fail or slow down, consistency across services needs sagas or events instead of local transactions, and you need service discovery, tracing, centralized logging and mature CI/CD to run it well.
+
+### Q: How do you decide where to draw service boundaries?
+**Answer:** Draw boundaries around business capabilities, often found as bounded contexts in domain-driven design, not around technical layers such as a "database service" or a "UI service". A good boundary keeps data that changes together inside one service, so most requests are handled without chatty cross-service calls. Warning signs of a bad split are services that must be deployed together, share database tables, or call each other synchronously in long chains. Many teams start with coarser services and split further only when a clear need appears.
+
+### Q: Why should each microservice own its database, and how do you answer queries that span services?
+**Answer:** Each service owns its data so it can change its schema, storage technology and scaling without breaking other services; a shared database couples them back together. Other services read that data only through the owner's API or the events it publishes. For queries that span services, use API composition (call each owner and join the results) for simple cases, or build a read-optimized view that subscribes to events from several services, accepting that the view is eventually consistent.
+
+### Q: Monolith vs microservices: when would you pick each?
+**Answer:** Pick a monolith, ideally a modular one, for a new product, a small team or a domain you don't understand well yet, because it is simpler to build, test, deploy and debug, and moving boundaries inside one codebase is cheap. Pick microservices when several teams need to ship independently, parts of the system have very different scaling or reliability needs, or a single deployable has become a release bottleneck. The decision is largely organizational: microservices pay off when team autonomy is worth the extra operational overhead.
+
+### Q: How would you migrate a monolithic e-commerce application to microservices?
+**Answer framework:**
+
+1. **Clarify:** the pain driving the move (slow releases, scaling hot spots, teams blocking each other) and which domains it affects most.
+2. **Map the domain:** identify bounded contexts such as catalog, cart, orders, payments and notifications, and the data each one owns.
+3. **Strangler fig:** put a gateway or routing layer in front of the monolith and move one capability at a time, starting with a loosely coupled, valuable one such as notifications or catalog.
+4. **Split the data:** give the new service its own database, keep data in sync during the transition (for example with change data capture), then cut writes over.
+5. **Build the platform early:** per-service CI/CD, service discovery, centralized logging, metrics and tracing.
+6. **Trade-off:** expect a long hybrid period; keep calls between the monolith and the new services few, and asynchronous where possible.
+
 ---
 
 **Key Takeaway**: Microservices architecture provides benefits like independent deployment, technology diversity, and fault isolation, but introduces complexity in service communication, data consistency, and operational overhead. Success requires careful service boundary design, robust communication patterns, and comprehensive monitoring.

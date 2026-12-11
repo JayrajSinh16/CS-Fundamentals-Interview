@@ -937,6 +937,30 @@ if __name__ == "__main__":
     asyncio.run(demo_synchronous_communication())
 ```
 
+## 🎯 Interview Questions & Answers
+
+### Q: What is synchronous communication between services, and what does it cost you?
+**Answer:** In synchronous communication the caller sends a request and waits for the response before it continues, as with REST over HTTP, gRPC or GraphQL. It is simple to reason about and gives the caller an immediate answer or error. The cost is temporal coupling: both services must be up at the same moment, and latency adds up along a call chain. Availability compounds too: if a request needs five services that are each available 99.9% of the time, the whole request succeeds only about 99.5% of the time, assuming independent failures.
+
+### Q: How do timeouts, retries and circuit breakers work together on a synchronous call?
+**Answer:** A timeout bounds how long the caller waits, a retry gives a transient failure a second chance, and a circuit breaker stops calling a dependency that keeps failing. Timeouts should fit inside the caller's own deadline, so work doesn't continue after the client has given up. Retries need a small cap, exponential backoff with jitter, and should only repeat idempotent operations; otherwise they multiply load on a service that is already struggling. When failures cross a threshold the breaker opens and fails fast, then lets a few trial requests through after a cool-down to test recovery.
+
+### Q: What is idempotency and why does it matter for retries?
+**Answer:** An operation is idempotent if doing it several times has the same effect on the server as doing it once. It matters because after a timeout the caller can't tell whether the request was lost or only the response was, so a retry may repeat work that already happened. In HTTP, GET, PUT and DELETE are defined as idempotent, POST is not, and PATCH isn't guaranteed to be. For non-idempotent calls such as payments, the client sends an idempotency key and the server stores the result per key, returning the stored result when the same key arrives again.
+
+### Q: Synchronous vs asynchronous communication: when would you pick each?
+**Answer:** Pick synchronous calls when the caller needs the result to continue, such as reading data to render a page or authorizing a payment before confirming an order. Pick asynchronous messaging when the work can finish later or fans out to several consumers, such as sending emails, updating search indexes or processing uploads. Synchronous calls are simpler to build and debug but tie together the availability and latency of both sides. Asynchronous messaging absorbs spikes and survives consumer outages, but adds a broker, eventual consistency, duplicate handling and harder tracing. Most systems use both.
+
+### Q: How would you reduce the p99 latency of a request that calls five services one after another?
+**Answer framework:**
+
+1. **Measure:** use distributed tracing to see where time goes on each hop, including queueing, retries and connection setup.
+2. **Parallelize:** run calls that don't depend on each other concurrently, so latency follows the slowest branch instead of the sum.
+3. **Shorten the chain:** cache stable data, keep a local copy of data the caller reads often, or replace many small calls with one batch call.
+4. **Protect the tail:** pass a deadline down the chain, cap retries, and consider hedged requests for idempotent reads.
+5. **Go async where you can:** move work the user doesn't wait for, such as notifications or analytics, onto a queue.
+6. **Trade-off:** caching and copying data cut latency but add staleness and more data to keep in sync.
+
 ---
 
 **Key Features:**

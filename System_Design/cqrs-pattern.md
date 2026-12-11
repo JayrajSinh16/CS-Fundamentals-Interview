@@ -986,6 +986,29 @@ if __name__ == "__main__":
     asyncio.run(demo_cqrs_pattern())
 ```
 
+## 🎯 Interview Questions & Answers
+
+### Q: What is CQRS, and why separate reads from writes?
+**Answer:** CQRS (Command Query Responsibility Segregation) uses one model to handle commands that change state and a separate model to answer queries. The write model focuses on enforcing business rules and consistency, while read models are shaped for specific screens or searches, such as a denormalized table, a document store or a search index. This lets each side be optimized and scaled on its own. CQRS does not require event sourcing or separate databases; its simplest form is two sets of classes over one database.
+
+### Q: How are read models kept in sync with the write model?
+**Answer:** The write side publishes each change, usually as a domain event or through change data capture from the database log, and projectors (event handlers) update each read model. To avoid lost updates, publish events reliably, for example with a transactional outbox, and make projectors idempotent and track the last event they processed so they can resume after a crash. Because read models are derived data, you can rebuild one from the event history, if the events are retained, to add a new view or fix a projection bug.
+
+### Q: How do you deal with stale reads when the read model lags behind the write model?
+**Answer:** First decide where staleness actually matters, because most screens tolerate a lag of milliseconds to seconds. For read-your-own-writes, the command can return the new state or a version number, and the UI shows that result directly or waits until the read model reaches that version. Other options are optimistic UI updates, or reading from the write model for the few views that must be exact, such as a balance shown right before a transfer. Monitor projection lag so you notice when it grows.
+
+### Q: CQRS vs a single CRUD model: when would you pick each?
+**Answer:** Use a single CRUD model when reads and writes look alike and the domain is simple, which covers most applications, because CQRS adds moving parts, more code and usually eventual consistency. Pick CQRS when read and write needs diverge sharply: complex business rules on writes but many different query shapes on reads, reads far outnumbering writes, or a need for search indexes and reporting views. It is usually applied to the one bounded context that needs it, not to the whole system.
+
+### Q: How would you design an order system with CQRS where reads far outnumber writes?
+**Answer framework:**
+
+1. **Clarify:** write rate, read patterns (order history, support search, dashboards) and how stale each view may be.
+2. **Write side:** an order service with a normalized relational database that validates commands such as PlaceOrder and CancelOrder inside transactions.
+3. **Change feed:** publish OrderPlaced and OrderCancelled events through an outbox or change data capture onto a log such as Kafka.
+4. **Read side:** projectors build a per-customer order history table, a search index for support staff and pre-aggregated tables for dashboards, each scaled separately.
+5. **Trade-off:** reads are eventually consistent, so return the new order directly after placing it and alert on projection lag.
+
 ---
 
 **Key Features:**

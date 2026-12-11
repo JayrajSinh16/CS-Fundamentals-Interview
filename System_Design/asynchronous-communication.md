@@ -780,6 +780,30 @@ if __name__ == "__main__":
     asyncio.run(demo_async_communication())
 ```
 
+## 🎯 Interview Questions & Answers
+
+### Q: What is asynchronous communication and what does it give you?
+**Answer:** In asynchronous communication the sender hands a message to a broker or event stream and continues without waiting for the receiver to process it. This decouples services in time: the consumer can be slow, busy or briefly down, and messages wait in the broker until it catches up. It also smooths traffic spikes, because the queue absorbs bursts while consumers work at a steady rate, and it lets one event feed several consumers. The costs are eventual consistency, possible duplicate or out-of-order delivery, and harder debugging across services.
+
+### Q: How do you publish an event reliably when the same operation also writes to the database?
+**Answer:** Use the transactional outbox pattern: write the business change and the event to an outbox table in the same local database transaction, then have a separate relay publish outbox rows to the broker. Writing to the database and the broker as two separate steps (a dual write) can fail between them, leaving data saved without an event, or an event for data that was never saved. The relay can poll the outbox table or read the database's change log with change data capture, for example with Debezium. Because the relay may publish a row more than once, consumers must handle duplicates.
+
+### Q: What is the saga pattern and how do compensating actions work?
+**Answer:** A saga is a sequence of local transactions across services, where each step commits in its own service and then triggers the next step. It replaces a distributed transaction such as two-phase commit, which holds locks across services and needs every participant to be available. If a step fails, the saga runs compensating actions for the steps that already completed, in reverse order, such as refunding a payment or releasing reserved stock. Compensations are new business operations, not rollbacks, so other requests may briefly see intermediate states, and compensations must be safe to retry.
+
+### Q: Choreography vs orchestration for sagas: when would you pick each?
+**Answer:** In choreography each service listens for events and reacts on its own; in orchestration a central coordinator tells each service what to do next and tracks the saga's state. Choreography suits short flows with few participants, because it adds no central component and keeps services loosely coupled. Orchestration suits longer flows with branching, timeouts and compensations, because the whole workflow lives in one place and is easier to change, monitor and debug. Orchestration costs an extra service that owns the workflow; choreography spreads the logic across services, and the event chains become hard to trace as they grow.
+
+### Q: How would you move a checkout flow from synchronous calls to asynchronous messaging?
+**Answer framework:**
+
+1. **Split the path:** keep the steps the user must see succeed (validate the cart, authorize payment, create the order) synchronous, and publish an OrderPlaced event for everything else.
+2. **Publish reliably:** write the order and the event in one transaction using an outbox table.
+3. **Consumers:** inventory, email, shipping and analytics each subscribe with their own queue or consumer group, so one slow consumer doesn't hold up the others.
+4. **Failure handling:** idempotent consumers keyed by event ID, retries with backoff, and a dead letter queue for messages that keep failing.
+5. **Client view:** return the order ID right away with a pending status, and let the client poll a status endpoint or receive a push update.
+6. **Trade-off:** users wait less and outages stay isolated, but order state becomes eventually consistent and failures need compensating steps.
+
 ---
 
 **Key Features:**

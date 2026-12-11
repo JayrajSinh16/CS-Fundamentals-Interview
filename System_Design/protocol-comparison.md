@@ -1047,6 +1047,29 @@ if __name__ == "__main__":
     asyncio.run(demo_protocol_comparison())
 ```
 
+## 🎯 Interview Questions & Answers
+
+### Q: How does HTTP/2 improve on HTTP/1.1?
+**Answer:** HTTP/2 multiplexes many concurrent requests over one TCP connection using binary frames, so a slow response no longer blocks the requests queued behind it at the HTTP layer. HTTP/1.1 in practice handles one request at a time per connection (pipelining is rarely used), so browsers open several connections per host. HTTP/2 also compresses headers with HPACK, which helps because requests repeat many of the same headers. It still runs over TCP, so one lost packet stalls every stream on the connection; HTTP/3 removes that problem by running over QUIC on UDP.
+
+### Q: What is gRPC and why is it popular for internal service-to-service calls?
+**Answer:** gRPC is an RPC framework that sends Protocol Buffers messages over HTTP/2, with client and server code generated from a shared .proto contract. Binary Protobuf messages are smaller and faster to parse than JSON, and the generated stubs give type-checked calls in many languages. It supports unary calls plus server, client and bidirectional streaming, and has built-in deadlines and cancellation. The downsides are that browsers can't call it directly (gRPC-Web and a proxy are needed), payloads aren't human-readable, and schema changes must follow Protobuf's compatibility rules, such as never reusing field numbers.
+
+### Q: REST over HTTP vs gRPC: when would you pick each?
+**Answer:** Pick REST with JSON for public and browser-facing APIs, and gRPC for internal service-to-service calls where performance and strict contracts matter. REST works with every browser, HTTP cache, proxy and debugging tool, and partners can call it without generated code. gRPC gives compact binary payloads, generated typed clients, streaming and deadlines, which suits high-volume internal traffic between services written in different languages. A common setup uses both: REST or GraphQL at the edge, and gRPC behind the gateway.
+
+### Q: Why does gRPC need different load balancing from HTTP/1.1?
+**Answer:** gRPC keeps a long-lived HTTP/2 connection and multiplexes many calls over it, so a layer 4 load balancer, which balances connections, sends all of a client's calls to whichever backend it picked first. With HTTP/1.1 each connection carries one request at a time, so clients use pools of many connections and per-connection balancing spreads load reasonably well. To balance gRPC per call, use a layer 7 proxy that understands HTTP/2 (such as Envoy), client-side load balancing across the resolved backend addresses, or a service mesh. Otherwise backends added during a scale-out may receive almost no traffic.
+
+### Q: Which protocols would you choose for a ride-hailing app's mobile API, internal services and live driver locations?
+**Answer framework:**
+
+1. **Clarify:** the number of concurrent drivers, how often locations update, the latency target, and which clients are browsers versus native apps.
+2. **Public API:** REST or GraphQL over HTTPS for actions such as booking a ride and viewing trip history, since they are request-response and benefit from standard tooling.
+3. **Internal services:** gRPC between services for typed contracts, low overhead and deadlines that propagate across calls.
+4. **Live updates:** a persistent WebSocket (or MQTT on mobile) for location updates and trip events in both directions, with heartbeats and reconnect logic.
+5. **Trade-off:** persistent connections need stateful connection servers and a pub/sub layer to route updates, which costs more to run than stateless HTTP.
+
 ---
 
 **Key Differences:**

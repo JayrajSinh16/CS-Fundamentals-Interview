@@ -1261,6 +1261,30 @@ if __name__ == "__main__":
     asyncio.run(demo_realtime_communication())
 ```
 
+## 🎯 Interview Questions & Answers
+
+### Q: How does long polling work and how is it different from regular polling?
+**Answer:** With long polling the client sends a request and the server holds it open until new data arrives or a timeout passes, then responds; the client immediately sends the next request. Regular (short) polling asks on a fixed interval and gets an immediate answer, often empty, so updates wait up to one interval and most requests are wasted. Long polling delivers updates almost as soon as they happen using plain HTTP, which passes through most proxies and firewalls. Its costs are a held request per waiting client and a fresh request after every response.
+
+### Q: How does a WebSocket connection work?
+**Answer:** A WebSocket typically starts as an HTTP/1.1 request with an Upgrade: websocket header; if the server agrees, it answers 101 Switching Protocols, and the same TCP connection then carries framed messages in both directions. After the handshake either side can send text or binary messages at any time without per-message HTTP headers, which suits chat, multiplayer games and collaborative editing. The protocol defines ping and pong control frames for keep-alive checks, but the application must handle reconnection, authentication and replay of missed messages itself.
+
+### Q: WebSocket vs Server-Sent Events: when would you pick each?
+**Answer:** Pick Server-Sent Events when data flows only from server to client, such as notifications, live scores or dashboards, and pick WebSocket when the client also sends frequent messages, such as chat or games. SSE runs over plain HTTP, has a simple browser API (EventSource) with automatic reconnection, and resumes from the last event using the Last-Event-ID header. It carries only UTF-8 text, and over HTTP/1.1 browsers allow about six connections per domain, which limits how many tabs can stay connected. WebSocket supports binary data and two-way traffic but needs its own reconnection, replay and heartbeat logic.
+
+### Q: How do clients avoid losing messages when a real-time connection drops?
+**Answer:** Give each message a sequence number or ID, keep recent messages on the server, and have the client send the last ID it saw when it reconnects so the server can replay what was missed. SSE builds this in with the Last-Event-ID header; with WebSocket or long polling you implement it yourself. Heartbeats detect dead connections quickly, and clients reconnect with exponential backoff and jitter so a server restart doesn't cause a reconnect storm. Messages that must not be lost, such as chat messages, should be stored before they are pushed, so the connection is only a delivery path.
+
+### Q: How would you scale WebSocket servers for a chat app with millions of concurrent users?
+**Answer framework:**
+
+1. **Clarify:** concurrent connections, messages per second, group sizes, and the delivery and ordering guarantees required.
+2. **Connection tier:** dedicated connection servers that hold sockets and little else, behind a load balancer that supports WebSocket upgrades and long idle timeouts.
+3. **Routing:** keep a presence map from user ID to connection server in a store such as Redis, and use a pub/sub layer (Redis Pub/Sub, Kafka or NATS) to send each message to the server holding the recipient.
+4. **Reliability:** store messages before fan-out, assign per-conversation sequence numbers, and replay missed messages on reconnect.
+5. **Operations:** heartbeats to clean up dead connections, client reconnects with backoff and jitter, and gradual connection draining during deploys.
+6. **Trade-off:** connection servers are stateful, so deploys and scale-downs move users around and cause reconnect spikes that must be smoothed.
+
 ---
 
 **Technology Summary:**

@@ -1202,6 +1202,29 @@ def create_common_alert_rules() -> List[AlertRule]:
     return rules
 ```
 
+## 🎯 Interview Questions & Answers
+
+### Q: What are the four golden signals, and how do they relate to the RED and USE methods?
+**Answer:** The four golden signals, from Google's SRE book, are latency, traffic, errors and saturation, and they are the first things to measure for any user-facing service. The RED method (rate, errors, duration) is a request-focused version of them for services. The USE method (utilization, saturation, errors) applies to resources such as CPU, memory, disks and connection pools. Together they show whether users are affected (golden signals and RED) and which resource is the bottleneck (USE).
+
+### Q: What are counters, gauges, histograms and summaries, and when do you use each?
+**Answer:** A counter only goes up, resetting to zero on restart, and fits totals such as requests or errors; you query its rate over time. A gauge goes up and down and fits current values such as memory in use or queue depth. A histogram counts observations into buckets, such as request durations, so percentiles can be estimated at query time; bucket counts can be summed, so you can aggregate across instances. A summary computes quantiles inside each process, which cannot be meaningfully combined across instances, so histograms are usually preferred for latency.
+
+### Q: Metrics vs logs vs traces: when would you use each?
+**Answer:** Use metrics to detect problems and alert, traces to locate them, and logs to explain them. Metrics are cheap numeric time series, such as error rate or p99 latency, that you can keep for a long time and aggregate. Traces show which service or call in a request's path was slow or failed. Logs hold detailed events and error messages for a specific request or process. A typical investigation goes from an alert on a metric, to a trace of an affected request, to the logs of the failing service.
+
+### Q: How do you design alerts that don't cause alert fatigue?
+**Answer:** Page a human only for problems that are urgent, user-visible and actionable, and send everything else to a ticket queue or dashboard. Alert on symptoms, such as error rate or latency against an SLO, rather than on causes such as high CPU, which often has no user impact. Require a condition to hold for a while (for example 5 minutes) to avoid flapping, group and deduplicate related alerts, route them by severity and owning team, and link each one to a runbook. Review alerts regularly and delete or tune any that fire without needing action.
+
+### Q: How would you set up monitoring and alerting for a new API with a 99.9% availability target?
+**Answer framework:**
+
+1. **Define SLIs:** availability as the share of requests that don't return 5xx, and latency as the share served under a threshold such as 300 ms, measured at the load balancer or gateway.
+2. **Set the SLO and error budget:** 99.9% over 30 days allows about 43 minutes of full downtime, or 0.1% of requests failing.
+3. **Alert on burn rate:** page when the error budget is burning fast over both a short and a long window (multi-window, multi-burn-rate alerts), and open a ticket for slow burns.
+4. **Instrument:** RED metrics per endpoint, USE metrics for hosts and dependencies, structured logs that include trace IDs, and tracing on key flows.
+5. **Operate:** a service overview dashboard, a runbook for every alert, and an on-call rotation with escalation.
+
 ---
 
 **Key Takeaway**: Effective monitoring and alerting requires a comprehensive approach including metrics collection, structured logging, distributed tracing, and intelligent alerting. The system should provide visibility into both technical metrics (CPU, memory, response times) and business metrics (user activity, revenue, orders) while minimizing alert fatigue through proper thresholds and escalation policies.
