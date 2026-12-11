@@ -737,6 +737,29 @@ if __name__ == "__main__":
     asyncio.run(demo_search_system())
 ```
 
+## 🎯 Interview Questions & Answers
+
+### Q: What is an inverted index and why do search engines use it?
+**Answer:** An inverted index maps each term to a postings list of the documents that contain it, usually with term frequencies and positions. A query looks up only its own terms and intersects or merges their postings lists, so the engine never scans every document. Stored positions enable phrase queries: "neural networks" matches only where "networks" sits one position after "neural". Postings are typically sorted by document ID and compressed, which keeps the index compact and fast to merge. Lucene, the library underneath Elasticsearch, OpenSearch and Solr, is built around this structure.
+
+### Q: How does TF-IDF rank documents, and why has BM25 largely replaced it?
+**Answer:** TF-IDF scores a document higher when a query term appears often in it (term frequency) and rarely across the collection (inverse document frequency, usually the log of total documents divided by documents containing the term). In its basic form the score keeps growing as a term repeats, and long documents gain an edge simply by containing more words. BM25 keeps the same idea but makes term frequency saturate, controlled by the parameter k1, and normalizes for document length relative to the average, controlled by b. It tends to rank better and is the default similarity in Lucene-based engines such as Elasticsearch and OpenSearch.
+
+### Q: What happens during text analysis, and why must queries be analyzed the same way as documents?
+**Answer:** Analysis turns raw text into index terms: a tokenizer splits the text, then filters lowercase the tokens and may remove stop words, reduce words to a stem or lemma, fold accents or add synonyms. Query text must produce matching terms, usually by using the same analyzer, or lookups fail: if the index stores "run" for "running" but the query looks up "running", nothing is found. Most of these steps raise recall at some cost to precision. Stemming lets "connected" match "connect" but can merge unrelated words, and dropping stop words breaks queries like "to be or not to be", so many setups keep stop words and let BM25 down-weight them.
+
+### Q: Database full-text search vs a dedicated search engine: when would you pick each?
+**Answer:** Start with the database's own full-text search when the data already lives there, volume is moderate and relevance needs are simple; move to a dedicated engine when search becomes a core product feature. PostgreSQL (tsvector with GIN indexes) and MySQL (FULLTEXT indexes) avoid a second system to keep in sync, while a plain LIKE '%term%' query cannot use a B-tree index and offers no ranking. Elasticsearch, OpenSearch or Solr add tunable relevance, typo tolerance, facets, autocomplete and horizontal scaling. The cost is a second copy of the data that is fed by a pipeline, becomes searchable only after a refresh, and should not be the source of truth.
+
+### Q: How would you design search for an e-commerce catalog with 100 million products?
+**Answer framework:**
+
+1. **Clarify:** query volume, how fresh prices and stock must be, languages, and which filters and facets users need.
+2. **Ingest:** keep the product database as the source of truth and stream its changes (change data capture through a log such as Kafka) to indexers, instead of dual writes from the application.
+3. **Index:** use a sharded, replicated Lucene-based index; analyze title and description for full-text matching, and store brand, category and price as keyword or numeric fields for filters and facets.
+4. **Query:** apply filters, retrieve candidates with BM25 (optionally combined with vector search), then rerank the top few hundred with business signals such as popularity, stock and conversion; serve autocomplete from a separate prefix or edge n-gram index.
+5. **Trade-off:** the index lags the database by seconds, so re-check price and stock against the database at cart and checkout.
+
 ---
 
 **Key Features:**

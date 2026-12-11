@@ -1230,6 +1230,30 @@ if __name__ == "__main__":
     asyncio.run(demo_ddos_protection())
 ```
 
+## 🎯 Interview Questions & Answers
+
+### Q: What are the main types of DDoS attacks?
+**Answer:** DDoS attacks fall into three broad groups: volumetric attacks that saturate network bandwidth, protocol attacks that exhaust connection state, and application-layer (layer 7) attacks that overload the application itself. Volumetric examples are UDP floods and DNS or NTP amplification; the classic protocol attack is the SYN flood against servers, firewalls and load balancers; layer 7 examples are HTTP floods and Slowloris, whose requests look legitimate. The first two are absorbed upstream with provider capacity, anycast and packet filtering, plus SYN cookies for SYN floods; layer 7 attacks need request-level controls such as caching, rate limits, WAF rules and bot challenges.
+
+### Q: How does a reflection or amplification attack work, and how is it stopped?
+**Answer:** In a reflection-amplification attack, the attacker sends small requests to many open UDP services (DNS resolvers, NTP, memcached, CLDAP) with the source address spoofed to the victim's IP, and those services send much larger responses to the victim. The attacker's bandwidth is multiplied, and the traffic comes from many legitimate servers, so blocking attacker IPs does not help. Network operators reduce it with ingress filtering against spoofed source addresses (BCP 38), and server operators close open resolvers and disable abusable features. The victim relies on upstream capacity and on filtering by protocol and source port, since most services never need unsolicited responses from those ports.
+
+### Q: Why is per-IP rate limiting alone not enough to stop a DDoS attack?
+**Answer:** Per-IP rate limiting stops a single noisy client, but a botnet spreads the attack across thousands of addresses that each stay under the limit. It also misfires: many legitimate users can share one IP behind carrier-grade NAT or a corporate proxy, and network-layer floods can use spoofed source addresses. If the limiter runs on your own servers, the attack has already consumed bandwidth and connections before being rejected. Effective defense layers it with edge capacity, limits keyed on API keys or sessions, request fingerprinting, challenges for suspicious clients and caching. Geo-blocking helps only when you genuinely have no users in a region.
+
+### Q: Always-on vs on-demand DDoS mitigation: when would you pick each?
+**Answer:** Pick always-on when downtime is costly and the traffic is web or API traffic that a CDN or reverse proxy can front; pick on-demand when you protect whole networks or IP ranges and can accept a short gap before mitigation starts. Always-on routes all traffic through the provider permanently, so attacks are filtered immediately, at the cost of continuous fees, an extra hop and letting the provider terminate TLS for layer 7 inspection. On-demand diverts traffic to scrubbing centers only after an attack is detected, usually through BGP announcements or DNS changes; it adds no overhead day to day, but detection and rerouting take time.
+
+### Q: How would you protect a public web application and API from DDoS attacks?
+**Answer framework:**
+
+1. **Clarify:** normal and peak traffic, which endpoints are expensive (search, login, checkout), budget, and how many false positives the business can accept.
+2. **Edge:** put all traffic behind an anycast CDN or cloud DDoS service with a WAF, hide origin IPs, and let only the provider's address ranges reach the origin.
+3. **Network and protocol:** let the provider absorb layer 3/4 floods; enable SYN cookies, close unused ports and protocols, and arrange BGP-based scrubbing if you run your own data center.
+4. **Application:** cache aggressively, rate limit per IP, API key and session at the edge with tighter limits on expensive endpoints, and send suspicious clients a JavaScript or CAPTCHA challenge instead of blocking them outright.
+5. **Resilience:** autoscaling with cost caps, load shedding and graceful degradation, and short timeouts and connection limits against slow-request attacks.
+6. **Operations:** baseline traffic metrics and alerts, a tested runbook, and provider contacts arranged before an incident; stricter rules stop more attackers but also block more real users.
+
 ---
 
 ## 🔗 Related Topics

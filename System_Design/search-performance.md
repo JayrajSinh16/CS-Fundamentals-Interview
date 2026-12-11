@@ -977,6 +977,30 @@ if __name__ == "__main__":
     asyncio.run(demo_search_performance())
 ```
 
+## 🎯 Interview Questions & Answers
+
+### Q: How does a sharded search engine run one query across many shards?
+**Answer:** It uses scatter-gather: a coordinating node sends the query to one copy of each shard, every shard scores its own documents and returns its local top hits, and the coordinator merges them into the global top k. Elasticsearch adds a second fetch phase that loads full documents only for the final hits. Because each shard must return offset plus page size hits, deep pagination gets more expensive page by page, so cursor-style paging such as search_after is preferred over large offsets. A query is only as fast as its slowest shard, so one overloaded node sets the tail latency.
+
+### Q: Shards vs replicas: what does each improve, and how do you choose how many?
+**Answer:** Shards split an index so it can outgrow one machine and a query can run in parallel; replicas copy shards to add read capacity and survive node failures. Extra shards are not free: every query fans out to all of them, adding coordination overhead and tail latency, and many small shards waste memory. Extra replicas cost storage and write work, since each copy applies every change. Size the shard count from projected data (Elasticsearch guidance suggests roughly 10 to 50 GB per shard), then add replicas for read throughput and availability. Elasticsearch fixes the primary shard count at index creation, so changing it means reindexing or using the split and shrink APIs.
+
+### Q: What should a search system cache, and how do you keep cached results correct?
+**Answer:** Cache at several layers: full results for popular queries, reusable filter results such as "in stock" or a category, and the index files themselves in the operating system's page cache. Query traffic is usually skewed toward popular queries, so a modest result cache absorbs much of the load. The hard part is invalidation. Clearing every cache on each write drives the hit rate toward zero on a busy index; short TTLs work where slight staleness is acceptable, and Lucene keeps its filter cache per index segment, so a refresh leaves only new segments cold. Lucene-based engines also lean on the page cache, so nodes need plenty of RAM outside the JVM heap.
+
+### Q: How does a Bloom filter speed up lookups, and what are its limits?
+**Answer:** A Bloom filter is a compact bit array that answers "definitely not present" or "possibly present" for a key, using k hash functions to set and check k bits. Checking it before touching disk lets most lookups for missing keys skip a read entirely, which is why LSM-tree stores such as Cassandra, RocksDB and HBase keep one per data file. It never gives false negatives, but false positives rise as it fills; about 9.6 bits per key gives a 1% false-positive rate. A standard Bloom filter cannot delete keys (counting Bloom filters can), and it answers only exact-key membership, so it helps routing and point lookups, not ranked full-text queries.
+
+### Q: The index doubled in size and p99 search latency doubled with it; how would you find and fix the cause?
+**Answer framework:**
+
+1. **Measure:** break latency down by phase and by shard using slow logs and query profiling, and check whether one hot or overloaded node drives the tail.
+2. **Check resources:** an index that no longer fits in the page cache turns memory reads into disk reads; also look for garbage-collection pauses, CPU saturation, and segment merges or indexing competing with queries.
+3. **Fix expensive queries:** replace leading wildcards and regexes with n-gram fields, move non-scoring conditions into cacheable filters, cap aggregation sizes, and use cursor paging instead of deep offsets.
+4. **Fix the layout:** resize or rebalance shards, force-merge read-only indexes to fewer segments, and add replicas or nodes to spread read load.
+5. **Cut the tail:** set per-shard timeouts that return partial results, and route around slow copies with adaptive replica selection (an Elasticsearch feature) or hedged requests.
+6. **Trade-off:** more RAM and replicas cost money, and partial results trade completeness for speed, so agree on a latency budget before tuning.
+
 ---
 
 **Key Features:**

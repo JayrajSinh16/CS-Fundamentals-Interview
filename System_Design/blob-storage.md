@@ -1042,6 +1042,30 @@ if __name__ == "__main__":
     asyncio.run(demo_blob_storage())
 ```
 
+## 🎯 Interview Questions & Answers
+
+### Q: Object vs block vs file storage: when would you use each?
+**Answer:** Use object storage for large volumes of unstructured data read and written as whole objects over HTTP, such as images, videos, backups, logs and data-lake files. Use block storage for low-latency random reads and writes, such as a database or VM disk, and file storage when applications need a shared POSIX-style file system with directories and locks. Object stores keep each object and its metadata under a key in a flat namespace and scale to enormous capacity at low cost, but objects are usually replaced rather than edited in place. Block volumes are typically attached to one server at a time.
+
+### Q: How do object stores achieve very high durability?
+**Answer:** Object stores reach high durability by storing every object redundantly across independent failure domains, typically several disks, servers and availability zones, using either full replicas or erasure coding. Erasure coding splits an object into data and parity fragments so it survives the loss of several fragments with far less storage overhead than three full copies, at the cost of extra CPU and network work on writes and repairs. Checksums verify data on write and read, and background scrubbing finds and repairs silent corruption. Redundancy does not protect against accidental deletes or overwrites; versioning and object lock cover those, and cross-region replication covers the loss of a region.
+
+### Q: How does multipart upload work, and why use it?
+**Answer:** Multipart upload splits a large object into parts that are uploaded independently, often in parallel, and then joined by a final complete request that lists the parts and their ETags. It raises throughput, lets a client retry only a failed part instead of the whole file, and allows uploading before the total size is known. The object becomes visible only after the complete step, so readers never see a partial file. Parts from uploads that are never completed or aborted still occupy storage and cost money, so add a lifecycle rule that aborts incomplete uploads after a few days.
+
+### Q: How do presigned URLs let clients upload and download files directly?
+**Answer:** A presigned URL is a time-limited URL that the server signs with its credentials, granting whoever holds it one operation, such as uploading or downloading a single object. The application checks the user's permissions and issues the URL, and the client then transfers bytes directly to the object store, so large files never pass through application servers. Keep expiries short, scope each URL to one key and method, keep the bucket private, and enforce size and content type with upload policies or post-upload checks. Anyone holding the URL can use it until it expires, so treat it like a bearer token and keep it out of logs.
+
+### Q: How would you design image storage for a photo-sharing app?
+**Answer framework:**
+
+1. **Clarify:** uploads per day, typical and maximum file sizes, read/write ratio, privacy rules and retention.
+2. **Upload:** the client asks the API for a presigned URL (multipart for large videos) and uploads straight to a private bucket; the database stores only metadata such as owner, object key and status.
+3. **Process:** an object-created event goes to a queue, and idempotent workers validate the file, strip location metadata, and write thumbnails and resized variants under new keys.
+4. **Serve:** put a CDN in front of the bucket, restricted so only the CDN can read it, with versioned or content-hashed keys and long cache lifetimes; private photos use signed URLs or signed cookies.
+5. **Cost and safety:** lifecycle rules move old originals to infrequent-access or archive tiers, versioning or soft delete guards against accidental deletion, and cross-region replication is added only if recovery goals require it.
+6. **Trade-off:** archive tiers are cheap to store but slow and costly to read, so keep thumbnails and recent photos in a hot tier.
+
 ---
 
 **Key Takeaway**: Blob storage systems require careful consideration of data organization, replication strategies, performance optimization, and integration with CDNs. Key features include multipart uploads for large objects, metadata management, access control, and global distribution. The system must balance durability, availability, and cost while providing fast access to frequently requested objects.

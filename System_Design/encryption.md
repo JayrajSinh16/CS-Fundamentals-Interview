@@ -1248,6 +1248,30 @@ if __name__ == "__main__":
     asyncio.run(demo_encryption_system())
 ```
 
+## 🎯 Interview Questions & Answers
+
+### Q: What do encryption in transit, at rest and in use each protect against?
+**Answer:** Encryption in transit protects data moving across a network from eavesdropping and tampering, typically with TLS 1.2 or later (TLS 1.3 preferred) and mutual TLS between internal services. Encryption at rest protects stored data, such as disks, database files, backups and object storage, if media or snapshots are stolen; it does not stop an attacker who goes through the application, because the application decrypts data for any request it accepts. Encryption in use protects data while it is processed, using hardware trusted execution environments (confidential computing) or, for narrow cases, homomorphic encryption. Most systems need the first two; the third is still specialized.
+
+### Q: Symmetric vs asymmetric encryption: when would you use each?
+**Answer:** Use symmetric encryption (AES, ChaCha20) for bulk data, because a single shared key makes it fast, and asymmetric cryptography (RSA, elliptic-curve algorithms) for key exchange, digital signatures and small values such as keys, because it needs no pre-shared secret but is much slower. Real systems combine them. In TLS 1.3, client and server agree on a shared secret with ephemeral (EC)DHE key exchange, the server proves its identity with a certificate signature, and traffic is then encrypted with a symmetric AEAD cipher. Ephemeral keys also give forward secrecy: stealing the server's long-term private key later does not decrypt recorded sessions.
+
+### Q: What is authenticated encryption, and why prefer AES-GCM over AES-CBC?
+**Answer:** Authenticated encryption (AEAD) provides confidentiality and integrity in one operation, so decryption fails if the ciphertext, nonce or associated data was changed. AES-GCM and ChaCha20-Poly1305 are AEAD schemes; AES-CBC only hides data, so without a separate MAC applied after encryption, attackers can modify ciphertexts and, through padding-oracle attacks, sometimes recover plaintext. TLS 1.3 allows only AEAD ciphers for this reason. The main GCM pitfall is nonce reuse: encrypting two messages with the same key and nonce leaks information about both and lets attackers forge messages, so generate nonces carefully and rotate keys before the per-key message limit.
+
+### Q: What is envelope encryption, and how does it make key rotation practical?
+**Answer:** Envelope encryption encrypts data with a data encryption key (DEK) and then encrypts that DEK with a key encryption key (KEK) kept in a key management service (KMS) or hardware security module (HSM); the wrapped DEK is stored next to the ciphertext. The KEK never leaves the KMS, which access-controls and logs every unwrap, while bulk encryption happens locally and stays fast. Rotating the KEK means re-wrapping small DEKs, or simply using the new key version for new data, instead of re-encrypting everything. Old key versions must stay available for decryption until no data depends on them; deliberately destroying a key (crypto-shredding) makes its data unreadable.
+
+### Q: How would you protect sensitive customer data, such as payment or health records, in a web service?
+**Answer framework:**
+
+1. **Clarify:** which fields are sensitive, who needs to read them, which rules apply (PCI DSS, HIPAA, GDPR), and which threats matter most (stolen backups, insiders, a compromised app server).
+2. **In transit:** TLS 1.2+ with TLS 1.3 preferred and HSTS at the edge; mutual TLS, often through a service mesh, between internal services.
+3. **At rest:** encrypt all storage and databases, and add field-level envelope encryption for the most sensitive fields, with keys in a KMS or HSM and separate keys per tenant or data class.
+4. **Minimize exposure:** tokenize card numbers so most systems never see them, hash passwords with Argon2id instead of encrypting them, and use keyed hashes (HMAC) when you must search on an encrypted field.
+5. **Operate:** least-privilege access to decryption keys, audit logs of key use, scheduled rotation, encrypted backups, and crypto-shredding for deletion requests.
+6. **Trade-off:** field-level encryption limits querying, indexing and analytics, so apply it only where the risk justifies it.
+
 ---
 
 **Key Features:**

@@ -921,6 +921,30 @@ if __name__ == "__main__":
     asyncio.run(demo_vector_search())
 ```
 
+## 🎯 Interview Questions & Answers
+
+### Q: What is vector search, and how does it differ from keyword search?
+**Answer:** Vector search returns the items whose embeddings are closest to the query's embedding, so it matches by meaning rather than by shared words. An embedding model maps text, images or other data to fixed-length vectors in which similar content lands close together, and the query is embedded with the same model. This lets "cheap flights" match "low-cost airfare", which keyword search would miss. Keyword search is still better for exact identifiers, product codes, rare names and strict filters, and its matches are easier to explain, so production systems often run both and combine the results.
+
+### Q: How do approximate nearest neighbor indexes such as HNSW and IVF work?
+**Answer:** They avoid comparing the query with every stored vector, giving up a little recall for a large speedup. HNSW builds a layered graph in which each vector links to nearby vectors; a search enters at the sparse top layer and greedily moves toward the query, refining in denser layers below. It gives high recall at low latency but needs extra memory for the graph links. IVF clusters vectors with k-means and scans only the few clusters closest to the query (the nprobe setting); it needs a training step and is often paired with product quantization to compress vectors. Settings such as efSearch and nprobe tune recall against latency.
+
+### Q: Cosine similarity, dot product or Euclidean distance: which metric should you use?
+**Answer:** Use the metric the embedding model was trained with, which its documentation usually states. For vectors normalized to unit length the three give the same ranking: cosine similarity equals the dot product, and squared Euclidean distance equals 2 minus twice the cosine. That is why many systems normalize vectors once and then use the dot product, the cheapest to compute. Without normalization they differ: the dot product rewards vectors with large magnitudes, which some recommendation models rely on, while cosine ignores magnitude. Mixing them up, such as building an L2 index but treating its distances as similarities, silently breaks ranking thresholds.
+
+### Q: What is hybrid search, and how do you combine keyword and vector results?
+**Answer:** Hybrid search runs a keyword query (usually BM25) and a vector query, then merges the two ranked lists, so results get exact-term precision and semantic recall. The raw scores sit on different scales (BM25 is unbounded, cosine runs from -1 to 1), so a weighted sum only works after normalizing each list, for example with min-max scaling. A simpler, robust option is reciprocal rank fusion, which scores each document by summing 1 / (k + rank) across the lists, with k commonly set to 60, and ignores raw scores entirely. Many systems then rerank the top few dozen candidates with a cross-encoder for the final order.
+
+### Q: How would you design the retrieval layer for a question-answering assistant over 10 million internal documents?
+**Answer framework:**
+
+1. **Clarify:** update rate, latency budget, access-control rules, languages, and whether answers must cite exact passages.
+2. **Ingest:** split documents on structure (sections, paragraphs) into chunks of a few hundred tokens with some overlap, keep the parent document ID and metadata such as permissions and dates, and embed every chunk with one versioned model.
+3. **Index:** store chunks in an ANN index (HNSW for low latency, or IVF with product quantization to cut memory), sharded as the vector count grows, plus a BM25 index over the same chunks for hybrid retrieval.
+4. **Query:** embed the query with the same model, apply permission and metadata filters inside the search rather than afterwards, fuse vector and keyword candidates, rerank them, and group chunks by parent document before passing the best few to the language model.
+5. **Operate:** measure recall against exact search on a sample and track answer quality; switching embedding models means re-embedding the whole corpus, so build the new index alongside the old one and cut over.
+6. **Trade-off:** filtering after retrieval is simpler but can return too few results when filters are selective, while filtered ANN search is harder to tune.
+
 ---
 
 **Key Features:**
