@@ -75,6 +75,12 @@ validation:
   not_found: warn
 
 extra:
+  # Search engine ownership tags, added to the home page only. To verify the
+  # site in Google Search Console, add a URL-prefix property for site_url,
+  # choose "HTML tag" and put the tag's content="..." value here.
+  site_verification:
+    google-site-verification: ""
+    msvalidate.01: ""
   social:
     - icon: fontawesome/brands/github
       link: https://github.com/JayrajSinh16/CS-Fundamentals-Interview
