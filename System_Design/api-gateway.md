@@ -883,6 +883,30 @@ class MetricsCollector:
         }
 ```
 
+## 🎯 Interview Questions & Answers
+
+### Q: What is an API gateway and what problems does it solve?
+**Answer:** An API gateway is a single entry point that sits between clients and backend services, routing each request to the right service and applying shared policies on the way. It hides the internal service layout, so clients call one host instead of dozens of services. It also centralizes cross-cutting concerns such as TLS termination, authentication, rate limiting, request logging and response caching, so each service doesn't reimplement them. The cost is an extra network hop and one more component to scale and operate.
+
+### Q: Which concerns belong in the gateway and which should stay in the services?
+**Answer:** The gateway should handle generic, request-level concerns, while business rules stay in the services that own the data. Typical gateway work is routing, TLS termination, token validation, coarse access checks, rate limiting, request size limits, CORS and access logging. Fine-grained authorization, such as whether this user may edit this order, plus business validation and workflows belong in the services, because only they know the domain. A gateway that collects business logic becomes a shared bottleneck that every team has to change and redeploy.
+
+### Q: API gateway vs load balancer: what is the difference?
+**Answer:** A load balancer spreads traffic across identical instances of a service, while an API gateway decides which service a request should reach and applies API policies before forwarding it. Load balancers work at layer 4 (TCP) or layer 7 (HTTP) and focus on health checks and distribution algorithms. Gateways work at layer 7 and add API features such as authentication, per-client rate limits, request transformation and versioning. In practice they are layered: a load balancer often fronts the gateway fleet, and the gateway forwards to load-balanced service instances. The line is blurry, since layer 7 load balancers can also route by path.
+
+### Q: How do you keep the API gateway from becoming a single point of failure or a bottleneck?
+**Answer:** Run the gateway as a stateless, horizontally scaled fleet behind a load balancer and across availability zones, so losing one instance or zone doesn't take the API down. Keep per-request work cheap: validate JWTs locally with cached signing keys instead of calling an auth service on every request, and keep shared state such as rate-limit counters in a fast store like Redis. Set timeouts and circuit breakers per backend so one slow service can't tie up all the gateway's connections. Keep business logic out of it so it stays simple to deploy and roll back.
+
+### Q: How would you design the API gateway layer for a company with web and mobile clients and about 30 microservices?
+**Answer framework:**
+
+1. **Clarify:** traffic volume, public versus internal APIs, the auth method (for example OAuth 2.0 with JWTs), the latency budget and whether clients need different payloads.
+2. **Core gateway:** a stateless gateway fleet behind a load balancer that handles TLS termination, routing by path or host, JWT validation and per-client rate limits.
+3. **Client fit:** if web and mobile need very different responses, add backend-for-frontend layers or aggregation endpoints instead of pushing composition into every client.
+4. **Resilience:** per-route timeouts, limited retries for idempotent calls only, circuit breakers and health-checked service discovery.
+5. **Operations:** request IDs passed to every service, metrics per route, and route configuration kept in version control and rolled out gradually.
+6. **Trade-off:** every feature added to the gateway costs latency and widens a shared dependency, so keep it thin and let services own business logic.
+
 ---
 
 ## 🔗 Related Topics

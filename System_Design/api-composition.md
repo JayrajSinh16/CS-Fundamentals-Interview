@@ -1007,6 +1007,29 @@ if __name__ == "__main__":
     asyncio.run(demo_api_composition())
 ```
 
+## 🎯 Interview Questions & Answers
+
+### Q: What is the API composition pattern and when would you use it?
+**Answer:** API composition answers a query that needs data from several services by having a composer call each service and merge the results in memory. The composer can be an API gateway, a backend-for-frontend or a dedicated service. It fits read queries in a microservices system where each service owns its own database, so a SQL join across services isn't possible. Typical examples are an order details page or a user profile page that combines user, order and review data. It works best when each service can return its part quickly by key.
+
+### Q: How should a composer handle a slow or failed downstream service?
+**Answer:** Give every downstream call its own timeout and decide in advance which data is required and which is optional. If a required call fails, return an error; if an optional call fails, return the rest of the response with a default, cached or empty value and a flag saying that section is missing. Call independent services in parallel so total latency follows the slowest call, not the sum of all calls. Circuit breakers stop the composer from waiting on a service that is already failing, and retries should be few and limited to idempotent reads.
+
+### Q: What is the backend-for-frontend pattern and how does it differ from a single general-purpose gateway?
+**Answer:** A backend-for-frontend (BFF) is a composition layer built for one type of client, such as the web app or the mobile app, and is often owned by the team that builds that client. Each BFF calls the backend services and shapes the response for its client, for example fewer fields and smaller images for mobile. A single general-purpose gateway serves every client with the same API, which tends to grow into a compromise that fits none of them well. The trade-off is more services to run and some duplicated composition code across BFFs.
+
+### Q: API composition vs a precomputed read model (CQRS): when would you pick each?
+**Answer:** Use API composition when the query is simple, the data comes from a few services by key, and results must reflect current data. Use a precomputed read model, built by consuming events from the owning services into a query-optimized store, when the query needs filtering, sorting or joins over large datasets, or must be very fast. Composition is simpler, but its latency and availability depend on every service it calls, and in-memory joins of large result sets get expensive. A read model is fast and independent at query time, but it is eventually consistent and adds event handling and storage to maintain.
+
+### Q: How would you build a product page endpoint that combines product details, price, inventory, reviews and recommendations?
+**Answer framework:**
+
+1. **Clarify:** the latency target (for example under 300 ms at p99), which sections are required and which can be dropped, and how fresh prices and stock must be.
+2. **Call plan:** fetch product details first only if other calls need its output, then call price, inventory, reviews and recommendations in parallel.
+3. **Failure policy:** product and price are required; reviews and recommendations are optional and fall back to empty sections or cached results.
+4. **Latency control:** per-call timeouts inside an overall deadline, circuit breakers, and short-TTL caching for slow-changing data such as reviews.
+5. **Trade-off:** if the page needs heavy filtering or joins, or the fan-out stays too slow, move that data to a precomputed read model updated by events.
+
 ---
 
 **Key Features:**

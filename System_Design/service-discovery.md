@@ -923,6 +923,29 @@ if __name__ == "__main__":
     asyncio.run(demo_service_discovery())
 ```
 
+## 🎯 Interview Questions & Answers
+
+### Q: What is service discovery, and why do microservices need it?
+**Answer:** Service discovery is how a service finds the current network addresses of the healthy instances of another service. Microservices need it because instances come and go all the time with autoscaling, deployments and failures, and containers get new IP addresses, so hard-coded hosts break. A service registry tracks instances and their health; callers or load balancers look up a service by name, such as payment-service, and get back an up-to-date list of addresses.
+
+### Q: Client-side vs server-side discovery: when would you pick each?
+**Answer:** Pick client-side discovery when you want to avoid an extra hop and control load balancing in the caller, and server-side discovery when you want simple, language-neutral clients. In client-side discovery the caller queries the registry and picks an instance itself, which needs a discovery library in every language you use. In server-side discovery the caller sends requests to a load balancer or router that queries the registry, which adds a hop and a component to run. Netflix Eureka with a client-side load balancer is the classic client-side example; Kubernetes Services and cloud load balancers are server-side.
+
+### Q: How does a service registry know which instances are healthy?
+**Answer:** It combines registration with ongoing health checks. With self-registration, each instance registers on startup, sends heartbeats or renews a TTL lease, and deregisters on a clean shutdown; if heartbeats stop, the registry expires the instance. With third-party registration, a platform component such as the Kubernetes control plane registers instances, and the registry or platform actively probes their health endpoints. Thresholds such as "unhealthy after three failed checks" prevent flapping, and callers still need timeouts and retries because the registry's view is always slightly out of date.
+
+### Q: How does service discovery work in Kubernetes?
+**Answer:** Kubernetes gives each Service a stable DNS name, such as orders.shop.svc.cluster.local, and by default a stable virtual IP called a ClusterIP. The control plane records the pods that match the Service's label selector in EndpointSlices, along with whether each pod passes its readiness probe. kube-proxy on every node, or an eBPF data plane such as Cilium, sends traffic for the virtual IP to one of the ready pods, so callers only need the DNS name. A headless Service skips the virtual IP and returns the pod IPs directly in DNS.
+
+### Q: What happens if the service registry goes down, and how do you design for it?
+**Answer framework:**
+
+1. **Replicate the registry:** run it as a cluster spread across zones; Consul servers and etcd use Raft consensus, so they keep working while a majority of nodes is up.
+2. **Choose CP or AP behavior:** a consensus-based registry refuses writes without a quorum, while Eureka favors availability and may serve stale entries; for discovery, slightly stale data is usually better than none.
+3. **Cache on the client:** callers keep the last known instance list, or rely on cached DNS answers, and keep routing with it while the registry is unreachable.
+4. **Tolerate stale entries:** use timeouts, retries on a different instance and circuit breakers, because a cached list may include instances that have died.
+5. **Monitor:** alert on registry cluster health and on registration and heartbeat failures.
+
 ---
 
 **Key Features:**

@@ -1187,6 +1187,29 @@ if __name__ == "__main__":
     asyncio.run(demo_service_mesh())
 ```
 
+## 🎯 Interview Questions & Answers
+
+### Q: What is a service mesh, and what problems does it solve?
+**Answer:** A service mesh is an infrastructure layer that carries service-to-service traffic through proxies, usually a sidecar next to each service instance, all configured by a central control plane. It moves cross-cutting concerns out of application code: mutual TLS and service identity, retries, timeouts and circuit breaking, traffic splitting for canaries, and uniform metrics and access logs. It does not remove all app work; for example, services must still forward trace headers for their spans to join one trace. The costs are added latency per hop, proxy CPU and memory, and operational complexity.
+
+### Q: What is the difference between the data plane and the control plane in a service mesh?
+**Answer:** The data plane is the set of proxies in the request path that route, encrypt, retry and measure every request; Istio uses Envoy proxies, while Linkerd uses its own lightweight proxy. The control plane stays out of the request path: it watches the platform for services and endpoints, turns routing and security policies into proxy configuration, pushes it to the proxies (Envoy receives it through its xDS APIs), and issues certificates. If the control plane goes down, existing proxies usually keep serving traffic with their last configuration, but new workloads and certificate renewals wait until it returns.
+
+### Q: How does a service mesh provide mutual TLS between services?
+**Answer:** The control plane acts as a certificate authority and gives each workload a short-lived certificate that encodes its service identity; Istio, for example, uses SPIFFE-format identities tied to Kubernetes service accounts. When service A calls service B, their two proxies perform a mutual TLS handshake, so the traffic is encrypted and each side proves who it is. Authorization policies can then allow or deny calls based on that verified identity instead of IP addresses or headers, which can be spoofed. Certificates rotate automatically, and the application keeps sending plain traffic that its local proxy encrypts.
+
+### Q: Service mesh vs API gateway: what is the difference, and do you need both?
+**Answer:** An API gateway manages north-south traffic that enters the system from outside clients, while a service mesh manages east-west traffic between internal services. The gateway handles edge concerns such as authentication, rate limiting, request routing, API versioning and sometimes response aggregation. The mesh handles mTLS, retries, load balancing and telemetry on every internal hop. Their features overlap, but they sit at different points, so many systems run both; a small system with few services often needs only the gateway.
+
+### Q: How would you roll out a canary release of a new service version using a service mesh?
+**Answer framework:**
+
+1. **Deploy side by side:** run v2 next to v1, label pods by version, and define both versions as routing subsets of the same service.
+2. **Start small:** send a small share of traffic (for example 1–5%) to v2 with weighted routing, or route only internal testers to it by matching a request header.
+3. **Compare metrics:** watch error rate, latency percentiles and saturation for v2 against v1, using the mesh's per-version telemetry.
+4. **Promote or roll back:** raise the weight in steps while v2 stays healthy, and set it back to zero at once if it degrades; tools such as Flagger or Argo Rollouts can automate this loop.
+5. **Trade-off:** traffic shifting does not protect shared state, so database and message schema changes must stay compatible with v1 for the whole rollout.
+
 ---
 
 **Key Features:**

@@ -1141,6 +1141,30 @@ if __name__ == "__main__":
     asyncio.run(demo_rate_limiting_system())
 ```
 
+## 🎯 Interview Questions & Answers
+
+### Q: Why do APIs need rate limiting and where should it be enforced?
+**Answer:** Rate limiting caps how many requests a client can make in a period, which protects services from overload and abuse, keeps usage fair between tenants and controls cost. It is usually enforced in layers: coarse per-IP limits at the edge or CDN to absorb floods, per-user or per-API-key limits at the API gateway, and limits inside services that guard expensive resources such as a database. Rejected requests typically get HTTP 429 Too Many Requests with a Retry-After header, so well-behaved clients know when to try again.
+
+### Q: How does the token bucket algorithm work?
+**Answer:** A token bucket holds up to a fixed number of tokens and refills at a steady rate; each request takes one token, and a request that finds the bucket empty is rejected or delayed. The capacity sets the largest burst allowed, and the refill rate sets the long-run average rate. For example, a capacity of 10 with a refill of 1 token per second allows a burst of 10 requests, then about 1 per second. Each client needs only a token count and a last-refill timestamp, with the refill computed on each request, so it is cheap to store in Redis.
+
+### Q: Fixed window, sliding window log and sliding window counter: how do they compare?
+**Answer:** A fixed window counter is the cheapest but allows bursts at window edges, a sliding window log is exact but memory-heavy, and a sliding window counter is a close, cheap approximation. Fixed window keeps one counter per client per window, so a client can send the full limit at the end of one window and again at the start of the next, nearly double the limit in a short span. A sliding log stores a timestamp per request and counts those in the last window. A sliding counter adds the current window's count to the previous window's count weighted by how much of it still overlaps.
+
+### Q: How do you implement a rate limiter that works across many API servers?
+**Answer:** Keep the counters in a shared, fast store such as Redis and make each check-and-update atomic, for example INCR plus EXPIRE in one transaction for fixed windows, or a Lua script for token buckets and sliding windows. A separate read followed by a write lets concurrent requests on different servers see the same count and together exceed the limit. The shared store adds a network round trip per request, so very high-traffic systems sometimes keep local counters and sync them periodically, accepting slight overshoot. Decide up front whether to fail open or fail closed when the store is unavailable.
+
+### Q: How would you design rate limiting for a public API with free and paid tiers?
+**Answer framework:**
+
+1. **Clarify:** limits per tier (for example 100 requests per minute on free and 1,000 on paid), whether limits apply per API key, user or IP, and whether short bursts are allowed.
+2. **Algorithm:** a token bucket per API key, with capacity set to the allowed burst and the refill rate set to the sustained limit; add a daily quota counter if the plan has one.
+3. **Placement and state:** enforce at the API gateway with counters in Redis updated atomically, plus a coarse per-IP limit at the edge for unauthenticated traffic.
+4. **Client contract:** return 429 with Retry-After, and expose the remaining quota in response headers so clients can slow down before they hit the limit.
+5. **Operations:** load tier limits from configuration, allow per-customer overrides, and alert on keys that hit their limits constantly.
+6. **Trade-off:** a central store gives accurate global limits but adds latency and a dependency, so choose fail-open or fail-closed behavior for each limit.
+
 ---
 
 **Key Features:**

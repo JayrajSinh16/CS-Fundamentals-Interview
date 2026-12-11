@@ -968,6 +968,30 @@ class RobustMessageProcessor:
 - **Compression**: Compress large messages
 - **Partitioning**: Use multiple partitions for parallelism
 
+## 🎯 Interview Questions & Answers
+
+### Q: What is the difference between point-to-point queues and publish-subscribe topics?
+**Answer:** In a point-to-point queue each message is delivered to one of several competing consumers, so adding consumers splits the work. In publish-subscribe each message goes to every subscriber, so independent services can each react to the same event. A queue suits task distribution, such as resizing images or sending emails; a topic suits broadcasting events, such as an OrderPlaced event reaching billing, shipping and analytics. Many systems combine the two by giving each subscriber its own queue fed from a topic, as with SNS fanning out to SQS queues, or Kafka consumer groups.
+
+### Q: Message queue vs event log (for example RabbitMQ or SQS vs Kafka): when would you pick each?
+**Answer:** Pick a traditional message queue for task distribution, where each message is processed once and then deleted, and pick a log-based stream like Kafka when events must be kept, replayed or read by many independent consumers. Queues offer per-message acknowledgements, redelivery, delayed messages and dead letter queues with little setup. A log keeps messages for a retention period whether or not they were read, each consumer group tracks its own offset, and ordering is guaranteed within a partition. The log gives high throughput and replay, but parallelism within a consumer group is capped by the partition count.
+
+### Q: What do at-most-once, at-least-once and exactly-once delivery mean?
+**Answer:** At-most-once means a message is never redelivered, so it can be lost; at-least-once means it is retried until acknowledged, so it can be processed more than once; exactly-once means each message affects the result exactly once. At-most-once comes from acknowledging before processing, and at-least-once from acknowledging after processing. Exactly-once delivery over an unreliable network isn't achievable in general, so systems get exactly-once effects by combining at-least-once delivery with idempotent or deduplicated processing. Kafka transactions give exactly-once semantics for read-process-write flows that stay inside Kafka.
+
+### Q: How do partitions and consumer groups let Kafka scale while keeping order?
+**Answer:** A Kafka topic is split into partitions, each an ordered, append-only log, and within a consumer group each partition is read by only one consumer at a time. Messages with the same key go to the same partition, so all events for one entity, such as one order ID, stay in order. Throughput scales by adding partitions and consumers, but a group can't use more active consumers than there are partitions. Ordering holds only within a partition, and adding partitions changes which partition a key maps to, so plan partition counts up front.
+
+### Q: How would you handle consumer lag that keeps growing during peak traffic?
+**Answer framework:**
+
+1. **Diagnose:** check whether consumers are simply slow (CPU, a slow database or API call) or a poison message is being retried over and over.
+2. **Scale consumers:** add consumer instances; on Kafka, parallelism within a group is capped by the partition count, so add partitions if needed.
+3. **Speed up processing:** batch reads and writes, pool connections, and move slow side work to a separate queue.
+4. **Isolate failures:** cap retries with backoff and send messages that keep failing to a dead letter queue so they don't block the rest.
+5. **Protect the system:** alert on lag and message age, and apply backpressure or rate limits upstream before lag approaches the retention limit.
+6. **Trade-off:** adding partitions remaps keys, which can briefly break per-key ordering, and more consumers mean more frequent rebalances.
+
 ---
 
 **Key Takeaway**: Message queues and event streaming systems are essential for building scalable, resilient distributed systems. Choose between queues for point-to-point communication and event streams for high-throughput, ordered processing. Implement proper error handling, monitoring, and ensure exactly-once delivery semantics where required.

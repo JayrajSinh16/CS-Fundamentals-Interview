@@ -1234,6 +1234,29 @@ if __name__ == "__main__":
     asyncio.run(demo_distributed_tracing())
 ```
 
+## 🎯 Interview Questions & Answers
+
+### Q: What is distributed tracing, and what are traces and spans?
+**Answer:** Distributed tracing records the path of a single request as it moves through many services, so you can see where the time went and where errors happened. A trace is the whole journey and has one trace ID. A span is one timed operation within it, such as an HTTP handler, a database query or an outgoing call, with its own span ID, a parent span ID, start and end times, attributes and a status. The parent-child links form a tree that tracing UIs such as Jaeger show as a timeline.
+
+### Q: How is trace context passed from one service to the next?
+**Answer:** The caller injects the trace context into the outgoing request, and the callee extracts it and starts its own spans as children of the caller's span. Over HTTP the standard is the W3C Trace Context traceparent header, which carries a version, the 16-byte trace ID, the 8-byte parent span ID and trace flags such as "sampled". For messaging, the same context travels in message headers. Inside a service, the current span lives in request-scoped context (contextvars in async Python), and one hop that drops the header splits the trace in two.
+
+### Q: How do you connect traces with logs and metrics?
+**Answer:** Add the trace ID and span ID to every log line written during a request, usually automatically through the logging library's tracing integration, so you can jump from a slow span to its logs or from an error log to its trace. On the metrics side, exemplars attach a sample trace ID to a histogram bucket, which lets you click from a latency spike on a dashboard to a real trace behind it. Using one toolkit such as OpenTelemetry for all three signals keeps trace IDs and service names consistent.
+
+### Q: Head-based vs tail-based sampling: when would you pick each?
+**Answer:** Pick head-based sampling for low cost at high volume, and tail-based sampling when you must reliably keep errors and slow requests. Head-based sampling decides when a trace starts, for example keeping 10% of trace IDs, and passes the decision downstream in the sampled flag; it is cheap, but it drops most errors along with normal traffic. Tail-based sampling buffers spans in a collector and decides after the trace finishes, so it can keep every failure and slow trace. The price is collector memory and routing all spans of a trace to the same collector instance.
+
+### Q: Checkout p99 latency jumped from 300 ms to 2 seconds after a deploy. How would you use tracing to find the cause?
+**Answer framework:**
+
+1. **Find example traces:** filter checkout traces slower than 2 seconds in the affected time window, or click through from a latency exemplar.
+2. **Read the critical path:** in the trace timeline, find the spans that account for most of the duration; look for one slow span, many sequential calls such as an N+1 query pattern, or gaps where no span is open, which point to uninstrumented work.
+3. **Compare with a fast trace:** put a slow trace next to a normal one to see which spans grew and which new calls appeared.
+4. **Check attributes:** span attributes such as service version, host, database statement and retry count show whether only the new pods or one dependency are affected.
+5. **Confirm and act:** check the suspect dependency's metrics and the logs for those trace IDs, then fix forward or roll back the deploy.
+
 ---
 
 **Key Features:**

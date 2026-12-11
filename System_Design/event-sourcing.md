@@ -670,6 +670,30 @@ if __name__ == "__main__":
     asyncio.run(demo_event_sourcing())
 ```
 
+## 🎯 Interview Questions & Answers
+
+### Q: What is event sourcing, and how is current state rebuilt?
+**Answer:** Event sourcing stores every change to an entity as an immutable event in an append-only log, instead of overwriting a row with the latest state. To get the current state, you load the entity's events in order and apply each one, for example AccountOpened, MoneyDeposited and MoneyWithdrawn to compute a balance. Long streams are kept fast with snapshots: the state is saved periodically, for example every 100 events, so loading starts from the latest snapshot and replays only the events after it.
+
+### Q: How does an event store prevent two writers from corrupting the same aggregate?
+**Answer:** It uses optimistic concurrency on the stream's version number. A writer loads the aggregate at version N, decides on new events, and appends them with "expected version N"; the store accepts the append only if the stream is still at version N, often enforced by a unique key on aggregate ID and version. If another writer got there first, the append fails and the command is retried against the fresh state or rejected. This keeps rules such as "no withdrawal beyond the balance" valid without holding locks.
+
+### Q: How do you change event schemas after events have been stored?
+**Answer:** Treat stored events as immutable history and evolve around them instead of rewriting them. Common techniques are adding only optional fields with defaults, storing a schema version on each event, and upcasting, where old events are converted to the newest shape as they are read. For a real change in meaning, introduce a new event type and keep handlers for the old one. Rewriting the event store is a last resort, because it is risky and undermines the audit trail.
+
+### Q: Event sourcing vs storing current state with an audit table: when would you pick each?
+**Answer:** Store current state with an audit table for most systems, because it is simpler to query, report on and change, and it still records who changed what. Pick event sourcing when the history is central to the domain and must be complete and trustworthy, as in ledgers, order workflows or heavily audited systems, or when you want to build new read models from past events. Event sourcing usually pairs with CQRS, because querying across event streams is slow, so you also take on projections and eventual consistency.
+
+### Q: How would you design a bank account ledger using event sourcing?
+**Answer framework:**
+
+1. **Events:** model facts such as AccountOpened, FundsDeposited, FundsWithdrawn and AccountClosed, each with amount, currency, timestamp and the ID of the request that caused it.
+2. **Aggregate rules:** the account aggregate rebuilds its balance from its events and rejects a withdrawal that would overdraw it before any event is written.
+3. **Concurrency and idempotency:** append with an expected version so two withdrawals can't both pass the balance check, and deduplicate by request ID so a retried command isn't applied twice.
+4. **Read side:** project events into a balance table and a statement view for fast queries, and snapshot long-lived accounts.
+5. **Transfers:** each account is its own stream, so run a transfer as a saga (withdraw, then deposit, with a compensating event if the deposit fails).
+6. **Trade-off:** personal data in immutable events complicates deletion requests, so keep it out of events or encrypt it with a per-customer key that can be deleted.
+
 ---
 
 **Key Features:**

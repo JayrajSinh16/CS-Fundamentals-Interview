@@ -998,6 +998,30 @@ if __name__ == "__main__":
     asyncio.run(demo_microservices_communication())
 ```
 
+## 🎯 Interview Questions & Answers
+
+### Q: Synchronous vs asynchronous communication between services: when would you pick each?
+**Answer:** Use synchronous calls (REST or gRPC) when the caller needs the result right away to continue, such as checking stock or authorizing a payment during checkout. Use asynchronous messaging (queues or event streams) when the work can happen later or several services need to react, such as sending emails or updating a search index. Synchronous calls are simpler to reason about but couple availability: if the callee is down, the caller fails too. Asynchronous messaging decouples services and absorbs load spikes, at the cost of eventual consistency and harder debugging.
+
+### Q: What is the difference between a command, an event and a query?
+**Answer:** A command asks one specific service to do something and may be rejected, for example CreateOrder. An event announces that something has already happened, for example OrderCreated, and any number of subscribers may react without the publisher knowing who they are. A query asks for data and must not change state. The distinction shapes the design: commands usually go point-to-point to their owner, events are published to a topic, and naming events in the past tense keeps services loosely coupled.
+
+### Q: How do you do request-response over a message broker?
+**Answer:** The requester sends a message carrying a unique correlation ID and a reply-to address (a queue or topic it listens on), then waits, with a timeout, for a reply that carries the same correlation ID. The responder processes the request and publishes its reply to that reply-to address. This keeps services decoupled through the broker while still returning an answer, but the requester must handle timeouts, late or duplicate replies, and clean up requests that never get a response.
+
+### Q: How do you make retries between services safe?
+**Answer:** Retry only transient failures such as timeouts, connection errors and 503 responses, using exponential backoff with jitter and a small cap on attempts, and make the operation idempotent so a repeated request has no extra effect. For non-idempotent writes such as payments, the client sends an idempotency key and the server stores the result for that key, returning it on any repeat. Without these safeguards, retries can double-charge customers or multiply load on a struggling service and turn a small outage into a retry storm.
+
+### Q: How would you design communication for a checkout flow that touches order, inventory, payment and notification services?
+**Answer framework:**
+
+1. **Clarify:** what the user must see before the response returns (order accepted, or payment confirmed?) and how much delay the business accepts for the rest.
+2. **Keep the synchronous path short:** the order service validates the request and returns "order pending" quickly; call payment synchronously only if the user must see the result on the spot.
+3. **Use a saga for consistency:** drive the steps (reserve inventory, charge payment, confirm order) with events or an orchestrator, and define compensating actions such as releasing the reservation when payment fails.
+4. **Publish reliably:** use the transactional outbox pattern so the order row and its event are committed together, then relay the event to the broker.
+5. **Harden consumers:** make handlers idempotent, retry with backoff, and move messages that keep failing to a dead-letter queue.
+6. **Trace the flow:** carry a correlation or trace ID through every call and message.
+
 ---
 
 **Key Features:**
