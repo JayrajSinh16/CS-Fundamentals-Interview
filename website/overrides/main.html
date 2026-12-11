@@ -23,4 +23,9 @@
   <meta name="twitter:title" content="{{ og_title }}">
   <meta name="twitter:description" content="{{ og_description }}">
   <meta name="twitter:image" content="{{ config.site_url }}images/social-preview.png">
+  {% if page and page.is_homepage %}
+    {% for name, value in (config.extra.site_verification or {}).items() if value %}
+  <meta name="{{ name }}" content="{{ value }}">
+    {% endfor %}
+  {% endif %}
 {% endblock %}

@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      submit_all:
+        description: Notify search engines (IndexNow) about every page, not just changed ones
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -51,3 +56,22 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
+
+  indexnow:
+    # After each deploy, tell Bing and other IndexNow engines which pages changed.
+    if: github.event_name == 'push' || inputs.submit_all
+    needs: deploy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Notify search engines of changed pages
+        if: github.event_name == 'push'
+        env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: python3 website/indexnow.py $(git diff --name-only "$BEFORE" "$AFTER" 2>/dev/null || true)
+      - name: Notify search engines of every page
+        if: github.event_name == 'workflow_dispatch'
+        run: python3 website/indexnow.py --all
