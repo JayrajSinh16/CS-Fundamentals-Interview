@@ -1139,6 +1139,29 @@ class HealthChecker:
 - Version your API gateway configurations
 - Use feature flags for gradual rollouts
 
+## 🎯 Interview Questions & Answers
+
+### Q: What is a reverse proxy, and how does it differ from a forward proxy?
+**Answer:** A reverse proxy sits in front of servers and receives requests on their behalf, while a forward proxy sits in front of clients and sends requests on their behalf. Clients talk to a reverse proxy as if it were the origin and usually cannot tell which backend handled the request; servers see a forward proxy as the client. Reverse proxies such as Nginx, HAProxy or Envoy handle load balancing, TLS termination, caching, compression and hiding the backend layout. Forward proxies are used for outbound filtering, access control and caching on corporate or private networks.
+
+### Q: Reverse proxy vs load balancer vs API gateway: how do they differ?
+**Answer:** A reverse proxy is the general pattern of a server that fronts backends; a load balancer is a reverse proxy or network device focused on spreading traffic across identical instances; an API gateway is a reverse proxy built for APIs that adds authentication, rate limiting, routing to many services, request transformation and usage analytics. The lines blur in practice, since Nginx or Envoy can do all three. Use a plain load balancer to scale one service, a reverse proxy for TLS, caching and static content, and an API gateway when many clients call many microservices and you want shared policies in one place.
+
+### Q: What is TLS termination at a reverse proxy, and what are the trade-offs?
+**Answer:** TLS termination means the reverse proxy decrypts HTTPS traffic from clients and forwards the requests to backends, often over plain HTTP inside a private network. It centralizes certificate management, takes handshake and encryption work off application servers, and lets the proxy read requests for routing, caching and WAF rules. The trade-off is that traffic behind the proxy is unencrypted unless you re-encrypt it, for example with TLS or mutual TLS to the backends, which many zero-trust and compliance setups require. The proxy also holds the private keys, so it becomes a high-value target.
+
+### Q: Which concerns belong in an API gateway, and which should stay in the services?
+**Answer:** An API gateway should handle cross-cutting concerns that are the same for every request, while business logic and fine-grained authorization stay in the services. Gateway concerns include TLS, token validation, coarse access rules, rate limits and quotas, routing, CORS, logging, metrics and trace headers. Decisions such as whether this user may edit this order belong in the services, because only they have the domain data. Putting business rules in the gateway couples every team to one shared component and slows every release. Services should still not trust the network blindly; many verify the token or a signed identity header themselves.
+
+### Q: How would you design the entry layer for a microservices backend used by web and mobile clients?
+**Answer framework:**
+
+1. **Edge:** DNS and a CDN for static assets, with DDoS protection and a WAF in front of the origin.
+2. **Load balancing:** redundant load balancers across availability zones that terminate TLS.
+3. **API gateway:** a stateless, horizontally scaled gateway that validates tokens, applies per-client rate limits backed by a shared store such as Redis, and routes by path to services found through service discovery.
+4. **Resilience:** timeouts, retries on idempotent calls only, a circuit breaker per upstream service, and caching of safe GET responses.
+5. **Trade-offs:** every hop adds latency and a possible failure point, so keep the gateway thin; consider a backend-for-frontend per client type if web and mobile need very different payloads.
+
 ---
 
 **Key Takeaway**: Reverse proxies and API gateways are essential for building scalable, secure, and maintainable distributed systems. They provide a centralized point for implementing cross-cutting concerns like security, monitoring, and traffic management while abstracting the complexity of backend services from clients.

@@ -1107,6 +1107,30 @@ if __name__ == "__main__":
     asyncio.run(demo_cache_systems())
 ```
 
+## 🎯 Interview Questions & Answers
+
+### Q: What are the common cache eviction policies, and when would you use each?
+**Answer:** Eviction policies decide what to remove when the cache is full; the common ones are LRU, LFU, FIFO and random. LRU drops the entry unused for the longest time and is a good default for most workloads. LFU drops the least frequently used entry, which protects steadily popular items but needs counts to decay so former favorites don't linger. FIFO drops the oldest insert regardless of use; it is simple but usually hits less often. Random is the cheapest to run. TTL expiry is a separate mechanism that removes data because it is stale, not because memory is full. Redis, for example, offers approximated `allkeys-lru` and `allkeys-lfu` policies.
+
+### Q: Redis vs Memcached: when would you pick each?
+**Answer:** Pick Memcached for a simple, volatile cache of strings or blobs, and Redis when you need richer data structures, replication or persistence. Memcached is multi-threaded, has a simple memory model, and is distributed by clients hashing keys across independent nodes, with no built-in replication. Redis adds hashes, lists, sets, sorted sets and streams with atomic operations on them, optional persistence (RDB snapshots, AOF), replicas with automatic failover through Sentinel or Redis Cluster, and Lua scripting. Redis is often the default because one system covers caching, sessions, rate limiting and leaderboards; Memcached still fits very large, plain key-value caches well.
+
+### Q: How does Redis Cluster distribute keys across nodes?
+**Answer:** Redis Cluster divides the keyspace into 16,384 hash slots, maps each key to a slot with CRC16 of the key modulo 16384, and assigns ranges of slots to primary nodes. Clients cache the slot map, and a node that doesn't own a slot replies with a MOVED redirect (or ASK during resharding). Multi-key commands need all keys in one slot, which you force with hash tags: only the part inside braces is hashed, so `user:{42}:profile` and `user:{42}:cart` share a slot. Each primary can have replicas that are promoted on failure; replication is asynchronous, so a failover can lose the latest writes.
+
+### Q: How do you build an LRU cache with O(1) get and put?
+**Answer:** Combine a hash map with a doubly linked list ordered by recency. The map points from each key to its list node, so lookups are O(1). On every get or put, unlink the node and move it to the head; when the cache is full, remove the tail node, which is the least recently used, and delete its key from the map. Unlinking needs no search because each node knows its neighbors, so both operations stay O(1). In Python, `OrderedDict` with `move_to_end` and `popitem(last=False)` gives the same behavior. For concurrent use, protect it with a lock or split it into independently locked segments.
+
+### Q: How would you design a distributed cache that serves millions of reads per second?
+**Answer framework:**
+
+1. **Clarify:** total data size, value sizes, read/write ratio, allowed staleness, and whether losing cached data is acceptable.
+2. **Partition:** spread keys across nodes with consistent hashing or fixed hash slots, so adding a node moves only a fraction of the keys.
+3. **Replicate:** give each partition a replica for failover and extra read capacity, accepting that asynchronous replication can drop recent writes.
+4. **Memory:** set a memory limit, an eviction policy (often LRU or LFU), and TTLs on all keys.
+5. **Hot keys:** detect them, then add a small in-process cache in front or copy the key under several names to spread the load.
+6. **Clients:** pool connections, batch with MGET or pipelines, use tight timeouts, and fall back to the database when the cache is down.
+
 ---
 
 **Key Takeaway**: Cache systems form the backbone of high-performance applications, with in-memory caches providing ultra-low latency, distributed caches enabling scalability, and multi-level architectures optimizing for both speed and availability. Proper eviction policies, serialization strategies, and monitoring are crucial for effective cache system design.

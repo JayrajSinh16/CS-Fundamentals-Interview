@@ -1119,6 +1119,30 @@ class ShardMonitor:
         return [alert for alert in self.alerts if alert['timestamp'] > cutoff_time]
 ```
 
+## 🎯 Interview Questions & Answers
+
+### Q: What is database sharding and when do you need it?
+**Answer:** Sharding splits one logical dataset across several independent databases, each holding a subset of rows chosen by a shard key. You need it when a single server can no longer handle the write throughput, data size or working set, since each shard handles only its share. The cost is complexity: something must route each query to the right shard, joins and transactions across shards get hard, and rebalancing data later is a project. Exhaust simpler options first: indexing, query tuning, caching, read replicas, a bigger machine, and archiving old data.
+
+### Q: Range vs hash vs directory-based sharding: when would you pick each?
+**Answer:** Pick range sharding for scan-heavy or time-ordered access, hash sharding for even load on point lookups, and directory-based sharding when you need flexible placement. Range sharding keeps contiguous keys together, so range queries hit one or a few shards, but new writes can pile onto the newest range. Hash sharding spreads keys evenly, but range queries must scatter to every shard. Directory-based sharding stores a lookup table from key (often a tenant) to shard, so a large tenant can be moved on its own; the cost is an extra lookup and a directory service that must be highly available and cached.
+
+### Q: Why does modulo hashing make adding shards expensive, and how does consistent hashing help?
+**Answer:** With `hash(key) mod N`, changing N changes the shard for almost every key, so growing from 10 to 11 shards moves about 90% of the data. Consistent hashing places shards and keys on the same hash ring and assigns each key to the next shard clockwise, so adding or removing a shard moves only the keys in its arc, roughly 1/N of the data. Virtual nodes, many ring positions per physical shard, smooth the distribution and let bigger machines take a larger share. Another common approach is a fixed number of logical partitions, far more than servers, that move between servers as whole units.
+
+### Q: How do you choose a good shard key?
+**Answer:** A good shard key has many distinct values, spreads reads and writes evenly, and matches the most common queries so they touch a single shard. In a multi-tenant SaaS app `tenant_id` often works, because each tenant's queries and transactions stay on one shard; in a social app `user_id` is common. Avoid low-cardinality keys such as country, and avoid monotonically increasing keys such as timestamps or auto-increment IDs under range sharding, because every new write lands on the last shard. Plan for outliers too: a celebrity account or a huge tenant may need its own shard or a compound key that splits it.
+
+### Q: How would you shard the orders database of a fast-growing e-commerce platform?
+**Answer framework:**
+
+1. **Clarify:** write and read rates, data growth, the main queries (a customer's orders, an order by ID, merchant reports) and which operations need transactions.
+2. **Shard key:** shard by `customer_id` so a customer's order history and checkout stay on one shard, and embed the shard ID in each order ID so lookups by order ID route directly.
+3. **Routing:** use a router library or proxy with a cached shard map; tools such as Vitess for MySQL or Citus for PostgreSQL provide this.
+4. **Cross-shard queries:** serve merchant and analytics queries from a separate store fed by change data capture instead of scatter-gather on the transactional shards.
+5. **Growth:** start with many logical shards on a few servers so later scaling moves whole shards instead of rehashing rows.
+6. **Trade-off:** operations that span customers lose single-database transactions, so handle them with sagas or idempotent background jobs.
+
 ---
 
 ## 🔗 Related Topics

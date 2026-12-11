@@ -525,6 +525,30 @@ class UserService:
         }
 ```
 
+## 🎯 Interview Questions & Answers
+
+### Q: What are the main differences between SQL and NoSQL databases?
+**Answer:** SQL databases store data in tables with a declared schema, query it with SQL and joins, and enforce constraints and multi-row ACID transactions; NoSQL is an umbrella term for non-relational stores (document, key-value, wide-column and graph) with more flexible data models, many of them built to partition across many nodes. In a relational design you normalize data and join at query time; in most NoSQL designs you model around known access patterns and denormalize so a request reads one item or partition. The line has blurred: PostgreSQL stores JSON documents, MongoDB supports multi-document ACID transactions, and distributed SQL databases scale out.
+
+### Q: What are the main types of NoSQL databases, and what is each good for?
+**Answer:** The four main types are document, key-value, wide-column and graph databases. Document stores (MongoDB, CouchDB) keep JSON-like documents with nested fields and suit entities read as a whole, such as product catalogs or user profiles. Key-value stores (Redis, DynamoDB) fetch a value by key very quickly and suit caching, sessions and simple high-volume lookups. Wide-column stores (Cassandra, HBase) group rows by partition key, sorted within each partition, and suit write-heavy, time-ordered data such as events and messages. Graph databases (Neo4j, Amazon Neptune) store nodes and edges and suit queries that follow relationships several hops deep.
+
+### Q: Does choosing NoSQL mean giving up strong consistency?
+**Answer:** No: consistency depends on the specific database and its settings, not on whether it is SQL or NoSQL. MongoDB serves strongly consistent reads from the primary, with majority write concern so acknowledged writes survive a failover. DynamoDB offers strongly consistent reads on request, HBase gives strongly consistent reads and writes per row, and Cassandra is tunable, with QUORUM writes and reads giving strong consistency per partition. Some NoSQL stores default to eventual consistency for lower latency and higher availability, and reading an asynchronous replica of PostgreSQL or MySQL is eventually consistent too. In an interview, name the consistency setting rather than the category.
+
+### Q: SQL vs NoSQL: how do you decide which to use?
+**Answer:** Decide from the data shape, the queries and the consistency each feature needs, not from the label. A relational database is usually the safer default when data is related, queries are varied or not yet known, and you need multi-row transactions and constraints, as with orders, payments and inventory. A NoSQL store fits when access patterns are few and known in advance, the data is naturally documents, key-value pairs or a graph, or write volume and data size call for automatic partitioning, as with event logs, sessions or large catalogs. Scale alone isn't decisive: relational systems scale reads with replicas and writes with sharding (Vitess, Citus) or distributed SQL (Spanner, CockroachDB).
+
+### Q: How would you choose the data stores for a large e-commerce platform?
+**Answer framework:**
+
+1. **Clarify:** traffic and data size, the consistency each feature needs, the main query patterns, and what the team can operate.
+2. **Orders, payments, inventory:** a relational database such as PostgreSQL for ACID transactions and constraints; shard by customer or use distributed SQL if write volume demands it.
+3. **Product catalog:** a document store, or relational tables with JSON columns, because products have varied attributes and are read as whole items; put a cache in front.
+4. **Sessions and carts:** a key-value store such as Redis or DynamoDB for fast lookups by ID with expiry.
+5. **Search and analytics:** a search engine such as Elasticsearch or OpenSearch and a data warehouse, fed by change data capture instead of queried in the checkout path.
+6. **Trade-off:** each extra store adds operational work and sync lag, so add one only when the main database can't serve that need well.
+
 ---
 
 ## 🔗 Related Topics

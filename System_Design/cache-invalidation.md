@@ -959,6 +959,30 @@ if __name__ == "__main__":
     asyncio.run(demo_cache_invalidation())
 ```
 
+## 🎯 Interview Questions & Answers
+
+### Q: Why is cache invalidation considered hard?
+**Answer:** Cache invalidation is hard because a cache is a copy of data that can change at any time, and keeping every copy correct across servers, cache layers and concurrent writers has no cheap, perfect solution. Invalidation messages can arrive late, out of order or not at all. A read that started before a write can put the old value back into the cache after the delete. One row change can also affect many derived keys, such as lists, counts and rendered pages. Most designs therefore accept a bounded staleness window, enforced by a TTL, and add explicit invalidation where staleness matters.
+
+### Q: What are the main cache invalidation strategies?
+**Answer:** The main strategies are time-based expiry (TTL), explicit invalidation on write, event-driven invalidation and versioned keys. A TTL limits how stale data can get without any coordination. Explicit invalidation deletes the key in the same code path that updates the database. Event-driven invalidation publishes each change, often read from the database log by change data capture tools such as Debezium, so every service that caches the data can drop it. Versioned keys, such as `product:42:v7` or fingerprinted asset URLs, avoid deletes: a write bumps the version and old entries age out. Most systems combine a TTL safety net with one of the others.
+
+### Q: Should you update or delete a cache entry when the data changes?
+**Answer:** Deleting is usually the safer default: update the database, then delete the key and let the next read reload it. Updating in place can race: two writers may update the database in one order and the cache in the other, leaving the cache wrong until its TTL expires. Deleting has a smaller race of its own, where a slow reader writes back a value it read before the update, so teams add short TTLs, a second delayed delete or version checks. Update in place when rebuilding a value on a miss is very expensive and writes to that key are serialized.
+
+### Q: What is the difference between a fixed TTL and a sliding TTL, and why add jitter?
+**Answer:** A fixed TTL expires an entry a set time after it was written, while a sliding TTL restarts the timer on every access, so busy entries stay cached and idle ones expire. A fixed TTL puts a hard limit on staleness. A sliding TTL suits sessions but can keep a popular entry stale indefinitely unless writes also invalidate it or its total lifetime is capped. Jitter adds a small random offset to each TTL so entries written together, for example during a warm-up or a deploy, don't all expire at the same moment and send a burst of misses to the database.
+
+### Q: How would you keep cached product prices consistent when several services cache product data?
+**Answer framework:**
+
+1. **Clarify:** how stale a price may be on browse pages versus at checkout, and which services and cache layers hold product data.
+2. **Capture changes:** stream updates from the database log with change data capture (for example Debezium into Kafka), so no write path can forget to publish.
+3. **Invalidate:** each service consumes the events and deletes the affected keys, including derived ones such as category listings, using tags or versioned keys.
+4. **Safety net:** keep a TTL on every entry so a lost or delayed event causes only bounded staleness.
+5. **Correctness where it matters:** read the price from the database, or check its version, at checkout instead of trusting a cache.
+6. **Monitor:** alert on consumer lag and sample cache entries against the database.
+
 ---
 
 **Key Takeaway**: Cache invalidation requires careful balance between consistency and performance. TTL-based strategies provide simple time-based expiration, event-driven approaches offer real-time consistency, and version-based methods enable optimistic updates. The choice depends on consistency requirements, system complexity, and performance goals. Combining multiple strategies often provides the best results.

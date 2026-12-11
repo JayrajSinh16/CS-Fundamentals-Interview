@@ -1147,6 +1147,30 @@ if __name__ == "__main__":
     asyncio.run(demo_multilevel_caching())
 ```
 
+## 🎯 Interview Questions & Answers
+
+### Q: What are the main levels at which a web system can cache data?
+**Answer:** The main levels are the browser, the CDN or reverse proxy, the application, and the database. The browser caches responses for one user; a CDN or proxy caches shared responses close to many users; the application caches objects and query results in process memory or in a shared store such as Redis; and the database keeps hot pages in its buffer pool. A hit at a level closer to the user saves more work, but you also have less control there: you can purge a CDN, but not a user's browser cache.
+
+### Q: How do Cache-Control headers, ETags and conditional requests work together?
+**Answer:** Cache-Control sets how long a response stays fresh and who may store it, and an ETag or Last-Modified value lets the client check a stale copy cheaply. Within `max-age` the browser reuses its copy without contacting the server. After that it sends If-None-Match (or If-Modified-Since), and the server replies 304 Not Modified with no body if nothing changed. `no-cache` still allows storing but forces revalidation before each use; only `no-store` forbids storing. A common setup is a one-year `max-age` on fingerprinted assets such as `app.3f9a.js` and short or revalidated caching for HTML.
+
+### Q: In-process cache vs distributed cache: when would you pick each?
+**Answer:** Pick an in-process cache for small, very hot, rarely changing data, and a distributed cache such as Redis or Memcached for data shared across servers. An in-process cache needs no network hop, so it is the fastest option, but every server keeps its own copy, which multiplies memory use and lets copies drift apart after a write. A distributed cache gives all servers one copy to read and invalidate, at the cost of a network round trip. Many systems layer them: a small local L1 with a short TTL in front of a shared L2, accepting a few seconds of staleness in L1.
+
+### Q: What does database-level caching do, and why isn't it enough on its own?
+**Answer:** Database-level caching keeps frequently used data and index pages in memory, such as the InnoDB buffer pool in MySQL or shared buffers plus the OS page cache in PostgreSQL, so hot rows are served from RAM instead of disk. Result caches are less common: MySQL removed its query cache in 8.0 because it scaled poorly on busy multi-core servers. Even when every page is in memory, each request still costs a connection, query parsing and execution on one shared server, so application caches and read replicas are what take load off the database.
+
+### Q: How would you design caching for a high-traffic news site?
+**Answer framework:**
+
+1. **Clarify:** read/write ratio, how quickly edits and breaking news must appear, and how much traffic is logged in.
+2. **Static assets:** fingerprinted file names with a long `max-age` in browsers and at the CDN, so they never need purging.
+3. **Article pages:** cache HTML at the CDN with a short TTL plus `stale-while-revalidate`, and purge by URL or cache tag when an editor publishes a change.
+4. **Personalization:** keep pages shareable and load user-specific parts (login state, recommendations) through separate private API calls.
+5. **Application and database:** Redis cache-aside for article data and rendered fragments, with read replicas behind it.
+6. **Trade-off:** short TTLs give fresher pages but more origin traffic; purging on publish lets TTLs stay longer.
+
 ---
 
 **Key Takeaway**: Multi-level caching creates a hierarchy from browser to database, with each level optimized for different use cases. Browser caching reduces network requests, CDN caching reduces origin load, application caching speeds up data access, and database caching improves query performance. Proper cache invalidation and consistency strategies are crucial for maintaining data integrity across all levels.

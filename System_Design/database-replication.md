@@ -1094,6 +1094,30 @@ SHARDING_CONFIG = {
 }
 ```
 
+## 🎯 Interview Questions & Answers
+
+### Q: What is database replication and why is it used?
+**Answer:** Database replication keeps copies of the same data on several servers, usually by streaming the primary's write-ahead log or binary log to replicas that replay it. It provides high availability, because a replica can be promoted if the primary fails; read scaling, because reads can be spread across replicas; lower latency for users in other regions; and a place to run backups and reports without loading the primary. In a single-primary setup it does not scale writes, since every write still goes through one node; that requires sharding.
+
+### Q: Synchronous vs asynchronous replication: when would you pick each?
+**Answer:** Pick synchronous replication when losing an acknowledged write is unacceptable, and asynchronous replication when write latency and availability matter more. Synchronous replication waits for a replica to confirm before the commit returns, so failing over to that replica loses nothing, but every write pays the round trip and can stall if the replica is slow or down. Asynchronous replication returns immediately, so a failover can lose the last few transactions. Semi-synchronous replication is a middle ground: the primary waits for at least one replica to confirm receipt (MySQL semi-sync, which falls back to asynchronous after a timeout) or for a configured set of PostgreSQL standbys.
+
+### Q: What is replication lag, and how do you give users read-your-writes consistency?
+**Answer:** Replication lag is the delay between a commit on the primary and its appearance on a replica; it is usually small but can grow to seconds or more under heavy writes, long transactions or network problems. The classic symptom is a user who saves a change, refreshes, and doesn't see it because the read hit a lagging replica. Common fixes are reading from the primary for a short time after a user writes, always reading a user's own data from the primary, or recording the write's log position and reading only from replicas that have replayed past it. Monitor lag and take replicas that fall too far behind out of rotation.
+
+### Q: What is the difference between single-leader, multi-leader and leaderless replication?
+**Answer:** The difference is which nodes accept writes. Single-leader replication sends all writes to one primary that replicates to followers; it avoids write conflicts and is the usual setup for PostgreSQL and MySQL. Multi-leader replication lets several nodes, often one per region, accept writes and replicate to each other, which lowers write latency for distant users but requires conflict resolution, such as last-write-wins (which can silently drop updates) or application-level merges. Leaderless replication, used by Dynamo-style stores such as Cassandra, writes to and reads from several replicas and relies on quorums (W + R > N) so that read and write sets overlap.
+
+### Q: How would you set up replication so a service survives the loss of its primary database?
+**Answer framework:**
+
+1. **Clarify:** how much data loss (RPO) and downtime (RTO) are acceptable, and whether the failure to survive is a server, a zone or a region.
+2. **Replicas:** keep at least one replica in another availability zone with synchronous or semi-synchronous replication for zero-loss failover, and add asynchronous replicas for reads.
+3. **Detection:** use health checks with sensible timeouts and an HA manager (for example Patroni for PostgreSQL or Orchestrator for MySQL) to decide when to fail over.
+4. **Promotion and fencing:** promote the most up-to-date replica and fence the old primary so it can't accept writes if it comes back, which prevents split-brain.
+5. **Rerouting:** move clients through a proxy, virtual IP or DNS update, and make application retries idempotent.
+6. **Practice:** run failover drills regularly and alert on replication lag.
+
 ---
 
 ## 🔗 Related Topics

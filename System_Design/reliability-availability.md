@@ -496,6 +496,29 @@ graph TD
 | **Circuit Breakers** | Prevents cascade failures | Increased code complexity |
 | **Monitoring** | Fast issue detection | Operational overhead |
 
+## 🎯 Interview Questions & Answers
+
+### Q: What is the difference between reliability and availability?
+**Answer:** Reliability is the probability that a system works correctly, without failure, over a given period, while availability is the share of time it is up and able to serve requests. A system that fails often but recovers in seconds can be highly available yet unreliable; one that rarely fails but takes hours to restore is reliable but loses availability. The two are linked through MTBF and MTTR: availability is roughly MTBF / (MTBF + MTTR). You raise availability either by failing less often or by recovering faster.
+
+### Q: How much downtime does 99.99% availability allow, and why is each extra nine harder to reach?
+**Answer:** 99.99% availability allows about 52.6 minutes of downtime per year, or about 4.3 minutes per 30-day month. Each extra nine cuts allowed downtime by a factor of ten: five nines leaves about 5.3 minutes a year, too little for people to notice and fix most incidents by hand, so failover has to be automatic. Higher targets also need redundancy across zones or regions, safer rollouts, and dependencies that are even more available, because a request that needs several services in series is only about as available as the product of their availabilities.
+
+### Q: What are SLIs, SLOs and error budgets, and how do teams use them?
+**Answer:** An SLI is a measured indicator of service health, such as the share of successful requests; an SLO is the target for that indicator over a window, such as 99.9% success over 30 days; and the error budget is the failure the SLO allows, here 0.1%, or about 43 minutes of full outage a month. While budget remains, teams ship features and take risks; when it runs out, they slow or freeze releases and work on reliability. An SLA is the external contract with penalties and is usually looser than the internal SLO.
+
+### Q: Active-active vs active-passive: when would you pick each?
+**Answer:** Active-passive sends all traffic to one site while a standby waits to take over, and active-active serves traffic from every site at once. Active-passive is simpler and avoids write conflicts, but the standby capacity sits idle, failover takes time, and with asynchronous replication the latest writes can be lost. Active-active uses all capacity, serves users from a nearby region and survives a site loss with little disruption, but it needs multi-writer replication with conflict handling, or data partitioned by region. Pick active-passive when simplicity matters most and active-active when you need global low latency or near-instant failover.
+
+### Q: How would you design an online checkout service to meet a 99.95% availability target?
+**Answer framework:**
+
+1. **Define the target:** pick SLIs such as successful checkouts and latency; 99.95% leaves about 21.6 minutes of error budget per 30-day month.
+2. **Remove single points of failure:** run stateless instances in at least two availability zones behind redundant load balancers, with a database standby and automatic failover.
+3. **Contain failures:** set timeouts, retry with exponential backoff and jitter using idempotency keys so a payment is never charged twice, and add circuit breakers and bulkheads around each dependency.
+4. **Degrade gracefully:** if recommendations or reviews fail, hide them or show cached data instead of failing the checkout.
+5. **Recover fast:** use deep health checks, alerts on error-budget burn rate, canary deploys with automatic rollback, and regular failure drills to keep MTTR low.
+
 ---
 
 **Key Takeaway**: Reliability and availability are achieved through deliberate design choices, not accidents. Plan for failure, measure everything, and continuously improve based on real-world data.

@@ -271,6 +271,29 @@ Horizontal scaling does not force eventual consistency. Google Spanner and Cockr
 - [ ] Document scaling procedures
 - [ ] Set up alerting
 
+## 🎯 Interview Questions & Answers
+
+### Q: What is the difference between vertical and horizontal scaling, and when would you pick each?
+**Answer:** Vertical scaling (scaling up) adds CPU, memory or faster storage to one machine, while horizontal scaling (scaling out) adds more machines and spreads the load across them. Vertical scaling is simpler because the code and data layout stay the same, but it hits a hardware ceiling, gets expensive at the top end and leaves a single point of failure. Horizontal scaling can grow much further and survives the loss of a machine, at the cost of load balancing, data partitioning and more operational work. Many teams scale up first and scale out once one machine is no longer enough or they need redundancy.
+
+### Q: What does it mean for a service to be stateless, and why does it matter for scaling?
+**Answer:** A stateless service keeps no client-specific data, such as sessions or uploaded files, in its own memory or on its local disk between requests, so any instance can handle any request. That lets a load balancer spread traffic evenly and lets you add, remove or replace instances, including through auto-scaling, without losing user data. The state moves to shared stores such as Redis, a database or object storage, or into signed tokens held by the client. A stateful tier needs sticky sessions instead, which skew load and lose sessions when an instance dies.
+
+### Q: How do read replicas and sharding differ as ways to scale a database?
+**Answer:** Read replicas copy the whole dataset to extra servers to scale reads, while sharding splits the dataset across servers so that writes and storage scale as well. Replicas are simpler, but every write still goes through one primary, and asynchronous replicas can return slightly stale data. Sharding removes the single-writer limit but brings a shard key decision, cross-shard queries and transactions, rebalancing and the risk of hot shards. A common path is to add caching first, then replicas, and to shard only when write volume or data size outgrows one primary.
+
+### Q: Does horizontal scaling force you to accept eventual consistency?
+**Answer:** No, horizontal scaling makes strong consistency more expensive, not impossible. Google Spanner and CockroachDB spread data across many servers and still provide strongly consistent, serializable transactions, paying for it with extra write latency while replicas agree through consensus. Many large systems choose eventual consistency for data such as feeds or like counts because it lowers latency and keeps writes available during failures, while keeping payments and inventory strongly consistent. The consistency level is a design decision made per type of data, not a side effect of adding servers.
+
+### Q: How would you scale a web application whose traffic is expected to grow 20x within a year?
+**Answer framework:**
+
+1. **Measure first:** find the current bottleneck (CPU, database, network) with metrics and load tests, and estimate peak requests per second with headroom.
+2. **Scale the app tier out:** make servers stateless, put them behind a load balancer and turn on auto-scaling.
+3. **Take load off the database:** serve static assets from a CDN, cache hot reads in Redis with cache-aside, then add read replicas.
+4. **Scale writes:** move slow work onto message queues, and shard or partition the database only when one primary can no longer keep up.
+5. **Trade-off:** caches and replicas can serve stale data, so read from the primary where freshness matters, and add each layer only when metrics show you need it.
+
 ---
 
 **Remember**: Scale when you need to, not when you want to. Premature optimization is the root of all evil, but planning for scale is essential for success.
