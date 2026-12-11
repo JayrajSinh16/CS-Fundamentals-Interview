@@ -524,6 +524,29 @@ if __name__ == "__main__":
     asyncio.run(demo_windowing_operations())
 ```
 
+## 🎯 Interview Questions & Answers
+
+### Q: Why do stream processors need windows?
+**Answer:** Windows split an unbounded stream into finite groups of events so that aggregations such as counts, sums and averages can produce a result. A stream never ends, so total clicks is a number that grows forever, while clicks per page per minute has a defined end and can be emitted and then forgotten. Windows are usually defined over event time and applied per key, so each key gets its own windows. They also bound state: once a window's result is final, the engine can free its data.
+
+### Q: What are tumbling, sliding and session windows?
+**Answer:** Tumbling windows have a fixed size and do not overlap, so each event belongs to exactly one window, as in one-minute buckets. Sliding windows (called hopping windows in Kafka Streams) have a fixed size and a smaller slide, such as a 10-minute window that starts every minute, so they overlap and each event falls into size divided by slide windows. Session windows have no fixed size: a window per key stays open while events keep arriving and closes after a gap of inactivity, such as 30 minutes, which matches user sessions. Some engines also offer global windows that fire only on a custom trigger.
+
+### Q: Tumbling vs sliding windows: when would you pick each?
+**Answer:** Use tumbling windows for periodic reports and billing, where each event must count once, and sliding windows for smooth rolling metrics and alerts, such as the error rate over the last 5 minutes updated every 30 seconds. Tumbling windows are cheaper: each event updates one window, and the results do not overlap, so additive metrics roll up cleanly into larger periods. Sliding windows give fresher, smoother values, but each event updates several windows, so state and compute grow with the ratio of size to slide. A common optimization aggregates small panes once, such as 30-second buckets, and combines them for each window.
+
+### Q: When does an event-time window emit its result, and what happens to events that arrive after that?
+**Answer:** In Flink and Apache Beam, an event-time window fires by default when the watermark passes the window's end time. Triggers can change this: an early trigger emits partial results, for example every 10 seconds, so dashboards update before the window closes. Allowed lateness keeps the window's state for an extra period after it fires, so a late event updates the result and the engine emits a correction. Events later than that are dropped or routed to a side output. Because a window can emit more than once, sinks should treat results as upserts keyed by key and window rather than as appends.
+
+### Q: How would you build a trending hashtags feature that shows the top hashtags of the last 5 minutes, refreshed every 10 seconds?
+**Answer framework:**
+
+1. **Clarify:** posts and hashtags per second, whether approximate counts are acceptable, and whether to rank globally or per region.
+2. **Window:** extract hashtags from each post, key by hashtag, and count in event-time sliding windows of 5 minutes with a 10-second slide and a short watermark delay; alternatively, count in 10-second tumbling buckets and sum the last 30, which keeps the work per event constant.
+3. **Handle hot keys:** a viral hashtag can overload one task, so pre-aggregate counts locally before the shuffle, or split the key into salted sub-keys and merge the partial counts.
+4. **Rank:** compute a local top K on each parallel task for every window, then merge the local lists into a global top K in a single downstream task.
+5. **Serve:** write each ranked list to a cache such as Redis keyed by window, so the API reads one precomputed result; if memory is tight, approximate the counts with a Count-Min Sketch.
+
 ---
 
 **Key Features:**

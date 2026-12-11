@@ -1144,6 +1144,29 @@ if __name__ == "__main__":
     asyncio.run(demo_stream_metrics())
 ```
 
+## 🎯 Interview Questions & Answers
+
+### Q: Which metrics matter most when monitoring a stream processing pipeline?
+**Answer:** The core signals are input and output throughput, consumer lag, end-to-end latency, error and dead-letter rates, and checkpoint health, with CPU, memory and garbage collection as supporting signals. Throughput shows whether the job keeps up with producers, lag shows how far behind it is, and end-to-end latency (from event time to output time) shows how fresh the results are. Per-operator backpressure or busy time points to the bottleneck, and slow or failing checkpoints warn that recovery will be slow. Business metrics, such as orders per minute, catch silent data loss that system metrics miss.
+
+### Q: What is consumer lag, and why is it a key health signal for streaming jobs?
+**Answer:** Consumer lag is how far a consumer is behind the newest data, measured per partition as the latest offset minus the consumer's committed or current offset. Flat lag means the job keeps up; lag that keeps growing means the job is slower than its input and results are getting staler. Message counts are hard to compare across topics, so teams often also track time lag, the age of the oldest unprocessed record. Check lag per partition, because growth on a single partition usually means a hot key or a stuck task rather than too little capacity overall.
+
+### Q: Counters, gauges and histograms: when would you use each?
+**Answer:** Use a counter for a total that only goes up, a gauge for a value that rises and falls, and a histogram for a distribution such as latency. Counters, such as records processed or errors, are stored as cumulative totals and turned into rates at query time, so a missed scrape loses no counts. Gauges, such as queue size or memory in use, report the current value. Histograms count observations into buckets, which lets you compute percentiles later and merge data across instances. Recording latency only as an average or a gauge hides the slow tail that users notice.
+
+### Q: Why monitor p99 latency instead of the average, and how do you combine percentiles from many instances?
+**Answer:** Averages hide the slow tail, while p99 shows the latency that the slowest 1% of records or requests experience, which is often what breaks an SLA. One slow partition or a long GC pause can push p99 up sharply while the average barely moves. Percentiles cannot be averaged across instances or time windows, because the mean of several p99 values is not the p99 of the combined data. Instead, sum histogram bucket counts across instances and compute the percentile from the merged buckets, as Prometheus does with histogram_quantile, or use mergeable sketches such as HdrHistogram, t-digest or DDSketch.
+
+### Q: How would you design alerting for a streaming pipeline without causing alert fatigue?
+**Answer framework:**
+
+1. **Clarify:** the pipeline's SLOs, for example data no more than 60 seconds old and under 0.1% of records sent to the dead-letter queue.
+2. **Page on symptoms:** alert on freshness (end-to-end latency or time lag), error rate and a stopped job, and keep CPU and memory on dashboards unless they reliably predict an outage.
+3. **Reduce noise:** require a condition to hold for several minutes, group related alerts, suppress repeats with cooldowns, and use burn-rate alerts against the SLO error budget.
+4. **Catch silent failures:** alert when throughput drops to zero or far below the usual level for that time of day, since a stalled source raises no errors.
+5. **Make alerts actionable:** give each alert a severity, an owner to route to and a runbook link.
+
 ---
 
 **Key Features:**

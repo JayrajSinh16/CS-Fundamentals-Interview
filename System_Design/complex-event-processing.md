@@ -563,6 +563,29 @@ if __name__ == "__main__":
     asyncio.run(demo_complex_event_processing())
 ```
 
+## 🎯 Interview Questions & Answers
+
+### Q: What is complex event processing, and how does it differ from regular stream aggregation?
+**Answer:** Complex event processing (CEP) detects patterns across several events, such as sequences, combinations or missing events within a time limit, and emits a new higher-level event when a pattern matches. Regular stream aggregation computes values such as counts or sums over windows, while CEP asks whether a specific combination of events happened in a specific order. For example, three failed logins followed by a successful login from a new device within 5 minutes is a typical CEP pattern. Libraries such as Flink CEP and engines such as Esper let you declare these patterns instead of coding the state handling yourself.
+
+### Q: How does a CEP engine match a pattern such as A followed by B within 10 minutes?
+**Answer:** Most CEP engines compile the pattern into a state machine, often a non-deterministic finite automaton (NFA), and keep partial matches as state for each key. When an A arrives, the engine starts a partial match; a later B for the same key completes it, and the partial match is dropped once the 10-minute limit passes. A contiguity rule decides which events may sit between A and B: Flink CEP offers strict contiguity (next), relaxed contiguity (followedBy) and non-deterministic relaxed contiguity (followedByAny). Partitioning by a key such as user ID and setting a time limit keep the number of partial matches bounded.
+
+### Q: How do you detect that an expected event did not happen, such as an order with no payment within 15 minutes?
+**Answer:** Start a timer when the first event arrives, cancel it if the expected event arrives for the same key, and emit an alert when the timer fires. A missing event cannot trigger anything by itself, so the deadline is what produces the result. With event-time processing the timer fires only when the watermark passes the deadline, so the alert is delayed by the allowed out-of-orderness and can stall if a source goes idle. Processing-time timers avoid the stall but measure arrival time rather than when events happened. Flink CEP, for example, can emit such timed-out partial matches to a side output.
+
+### Q: CEP library or custom keyed state and timers: when would you pick each?
+**Answer:** Pick a CEP library when the logic is naturally a sequence of events with time limits and the patterns change often, and pick custom keyed state with timers when the logic is simple, performance-critical or does not fit the pattern language. A CEP library gives declarative patterns, handles partial-match bookkeeping and timeouts, and makes rules easier to read and review. The cost is less control over state: loose contiguity or repeated steps can create many partial matches per key and large state. Hand-written logic, such as a Flink KeyedProcessFunction, is more code to test but stores exactly the state you need.
+
+### Q: How would you design a real-time fraud detection system using CEP?
+**Answer framework:**
+
+1. **Clarify:** which patterns matter (rapid failed attempts, a new device followed by a large transfer, logins from distant places minutes apart), the decision deadline and the acceptable false-positive rate.
+2. **Ingest and key:** stream transactions and login events through a log such as Kafka, and key them by account or card so all of one customer's events reach the same task.
+3. **Match:** run patterns on event time with a bounded out-of-orderness allowance, a time limit on every pattern, and state TTL so abandoned partial matches expire.
+4. **Enrich and score:** add customer profile and device history through cached asynchronous lookups or broadcast state, and combine pattern hits with a risk score or model.
+5. **Act and evolve:** send alerts to a topic that triggers blocking or manual review, deduplicate repeated alerts, and plan how rules change, either by redeploying from a savepoint or by evaluating rules held in broadcast state so they can change at runtime.
+
 ---
 
 **Key Features:**

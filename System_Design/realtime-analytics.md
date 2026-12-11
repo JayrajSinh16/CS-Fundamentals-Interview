@@ -1020,6 +1020,30 @@ if __name__ == "__main__":
     asyncio.run(demo_realtime_analytics())
 ```
 
+## 🎯 Interview Questions & Answers
+
+### Q: What are the main stages of a real-time analytics pipeline?
+**Answer:** A typical pipeline ingests events into a durable log, processes them in a stream processor, stores the results in a store built for fast queries, and serves them to dashboards, alerts and APIs. The log, such as Kafka or Kinesis, absorbs bursts and allows replay. The processor, such as Flink or Spark Structured Streaming, filters, enriches and aggregates events. Results go to a real-time OLAP database, a time-series database or a cache, depending on the query pattern. Every stage adds delay, so end-to-end freshness is roughly the sum of ingest, processing and query time.
+
+### Q: Lambda vs Kappa architecture: when would you pick each?
+**Answer:** Pick Kappa when one streaming pipeline can produce all results and you can rebuild them by replaying the log, and pick Lambda when you need a separate batch layer to recompute complete, corrected results. Lambda runs a batch layer over all historical data alongside a speed layer for recent data and merges both at query time, at the cost of two code paths that must agree. Kappa keeps one streaming code path and reprocesses by replaying retained events through a new job version, which needs long log retention or tiered storage. A common middle ground is a Kappa-style pipeline plus periodic batch reconciliation for numbers that must be exact.
+
+### Q: How do you count distinct users or compute percentiles over a high-volume stream with bounded memory?
+**Answer:** Use approximate, mergeable sketches: HyperLogLog for distinct counts, and t-digest, KLL or DDSketch for percentiles. An exact distinct count must keep every ID it has seen, so memory grows with cardinality, while HyperLogLog uses a small fixed amount of memory with a known error rate (Redis's version uses up to 12 KB for a standard error of 0.81%). Because sketches merge, each partition or minute can build its own and you combine them for larger windows or the whole cluster. Count-Min Sketch does the same for approximate frequencies and top-K items. Keep exact methods for numbers the business needs exactly, such as billing.
+
+### Q: How do you serve real-time analytics results to dashboards and APIs?
+**Answer:** Write results to a store that fits the query pattern, then let clients poll it or push updates to them. Real-time OLAP databases such as Apache Druid, Apache Pinot and ClickHouse can ingest directly from Kafka and answer slice-and-dice queries over fresh data, often in under a second. Redis suits simple counters, leaderboards and latest values, and time-series databases suit metrics over time. Pre-aggregating in the stream job makes queries cheap but fixes the dimensions in advance, while storing raw or lightly rolled-up events keeps queries flexible at higher cost. For live views, push updates over WebSockets or server-sent events instead of polling often.
+
+### Q: How would you design a real-time dashboard that shows active users and revenue per minute for a large online store?
+**Answer framework:**
+
+1. **Clarify:** how fresh the numbers must be, whether revenue must match finance exactly, which dimensions users filter by, and the peak event rate.
+2. **Ingest:** send page views and orders to Kafka with event timestamps and unique event IDs, partitioned so load spreads evenly.
+3. **Process:** compute one-minute event-time aggregates in Flink or a similar engine, using HyperLogLog for active users and exact sums for revenue, and deduplicate orders by ID.
+4. **Late data:** accept late events for a set period so they update the minute they belong to, and write results as upserts keyed by minute and dimension so corrections replace old values.
+5. **Serve:** store results in Druid, Pinot or ClickHouse, or in Redis for a fixed set of tiles, and push updates to the dashboard over WebSockets or server-sent events.
+6. **Trade-off:** label the dashboard as near-real-time and reconcile revenue nightly against the orders database, since streaming numbers can briefly differ.
+
 ---
 
 **Key Features:**

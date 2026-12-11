@@ -1036,6 +1036,29 @@ if __name__ == "__main__":
     asyncio.run(demo_fault_tolerance())
 ```
 
+## 🎯 Interview Questions & Answers
+
+### Q: How does barrier-based checkpointing create a consistent snapshot of a running stream job?
+**Answer:** A coordinator injects checkpoint barriers into the sources, the barriers flow downstream in line with the records, and each operator snapshots its state once the barrier has arrived on all of its inputs. Because every operator snapshots at the same logical point in the stream, the saved state plus the source offsets form one consistent cut, a variant of the Chandy-Lamport algorithm. The checkpoint counts only after every operator has written its snapshot to durable storage and acknowledged it. Flink also offers unaligned checkpoints, which store in-flight records instead of waiting for alignment, so checkpoints still finish under backpressure.
+
+### Q: What does exactly-once mean in engines like Flink or Kafka Streams?
+**Answer:** Exactly-once means each input record affects the job's state and its committed output exactly once, even though after a failure the record may be read and processed more than once. The engine restores state from a consistent snapshot, rewinds a replayable source such as Kafka to the offsets saved with it, and makes output transactional or idempotent so replayed results do not appear twice. Kafka Streams with processing.guarantee set to exactly_once_v2, for example, commits output records, state-store changelog writes and consumer offsets in one Kafka transaction. It is not a promise that a message crosses the network only once.
+
+### Q: How does a stream processing job recover after a worker crashes?
+**Answer:** The job restarts the failed tasks, restores their state from the last consistent snapshot, rewinds the sources to the offsets that match it, and replays the records that came after. In Flink the snapshot is the latest completed checkpoint, and the restart usually covers the whole job or the affected failover region. Kafka Streams instead rebuilds a task's state stores from their changelog topics, and standby replicas make that faster. Recovery takes longer with larger state and with a longer checkpoint interval, which leaves more data to replay. Incremental checkpoints, task-local state copies and restart strategies with backoff shorten or smooth recovery.
+
+### Q: At-least-once with idempotent writes or exactly-once with transactions: when would you pick each?
+**Answer:** Pick at-least-once with idempotent writes when the sink can upsert by a deterministic key, and pick transactional exactly-once when the sink cannot deduplicate and double counts are unacceptable. An idempotent upsert, such as a window total keyed by window and merchant, gives the same final result after a replay, and results are visible as soon as they are written. A transactional sink, such as Flink's Kafka sink in exactly-once mode, exposes output only when the checkpoint completes, so latency grows to about the checkpoint interval and consumers must read committed data only. Plain at-least-once appends suit metrics or logs where rare duplicates do not matter.
+
+### Q: How would you design a pipeline that totals payments per merchant without losing or double-counting any payment?
+**Answer framework:**
+
+1. **Clarify:** event volume, how fresh the totals must be, and whether producers can retry and send the same payment twice.
+2. **Source:** read from a replayable log such as Kafka, keyed by merchant, with a unique payment ID on every event.
+3. **Processing:** keep running totals in keyed state, checkpoint it to durable storage, and drop duplicate payment IDs using deduplication state with a TTL.
+4. **Sink:** upsert each total keyed by merchant (and window, if any) so a replay overwrites rather than adds, or use a transactional sink committed on checkpoint completion.
+5. **Trade-off:** shorter checkpoint intervals mean less replay and faster visible output but more overhead; reconcile against the payment ledger daily to catch bugs.
+
 ---
 
 **Key Features:**

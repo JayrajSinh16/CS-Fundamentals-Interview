@@ -917,6 +917,29 @@ if __name__ == "__main__":
     asyncio.run(demo_stream_joins())
 ```
 
+## 🎯 Interview Questions & Answers
+
+### Q: Why are joins between two streams harder than joins in a database?
+**Answer:** A stream join matches records from inputs that never end and arrive at different times, so the engine has to buffer each side in state while it waits for matches. A database join runs over complete, finite tables; in a stream, the payment for an order might arrive a second later, an hour later or never. Without a time bound, both buffers grow forever, so stream joins usually limit how far apart matching records can be and use watermarks to decide when buffered records can be dropped. Outer joins add one more problem: an unmatched record can be emitted with nulls only once no match can still arrive.
+
+### Q: How does an interval join work, and how is it different from a window join?
+**Answer:** An interval join matches records with the same key when one record's timestamp falls within a bounded range relative to the other's, such as a click between 0 and 30 minutes after an impression. Each side is buffered in keyed state and removed once the watermark shows that no new partner can arrive within the bounds. A window join matches only records that land in the same window, such as the same 5-minute tumbling window. That is simpler, but it misses pairs that straddle a boundary: an order at 12:04:59 and its payment at 12:05:01 fall in different windows.
+
+### Q: What is a temporal join, and why is it used for enrichment?
+**Answer:** A temporal join enriches each event with the version of a reference record that was valid at the event's timestamp, not the latest version. For example, an order placed at 10:00 should use the exchange rate in effect at 10:00, even if the rate changed at 10:01 and the order is processed later or replayed. The engine keeps a versioned table built from a changelog stream, often fed by change data capture, and picks the latest version at or before the event time. Flink SQL expresses this with FOR SYSTEM_TIME AS OF. Looking up the current value is simpler, but results then depend on processing timing and change on replay.
+
+### Q: Enriching a stream from local state vs calling a database per event: when would you pick each?
+**Answer:** Use local state when the reference data can be streamed in, for example through change data capture, and lookups are frequent; call a database or service per event when the data is too large to copy, cannot be streamed, or must be read at its latest value. Local state, such as a Kafka Streams KTable or a Flink stream-table join, gives fast lookups with no network calls and consistent replays, but it duplicates the data and needs storage and warm-up time. External lookups keep the job small but add latency, database load and a failure dependency; asynchronous I/O and a cache with a time-to-live reduce those costs.
+
+### Q: How would you design a pipeline that joins ad impressions with clicks to compute click-through rate in near real time?
+**Answer framework:**
+
+1. **Clarify:** the attribution window (for example, a click counts if it comes within 30 minutes of its impression), traffic volume, and how fresh and exact the rate must be.
+2. **Decide whether to join:** separate per-ad counts of impressions and clicks give a rough rate; a join attributes each click to a real impression, so clicks without one and duplicate clicks can be rejected.
+3. **Join:** key both streams by an impression ID that the click carries, use event time with watermarks that allow for client delays, and run a left outer interval join over the attribution window; an impression is emitted as unclicked only after the watermark passes its window.
+4. **Aggregate:** count impressions and attributed clicks per ad in one-minute tumbling windows, and write the rates to an OLAP store or cache for dashboards.
+5. **State and late data:** join state holds about 30 minutes of impressions, so size it as impression rate times window length; send very late clicks to a side output and correct totals with a periodic batch job.
+
 ---
 
 **Key Features:**
