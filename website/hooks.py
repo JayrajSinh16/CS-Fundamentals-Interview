@@ -115,7 +115,7 @@ def on_page_content(html, page, config, files):
     page.meta["seo_title"] = seo
     page.title = title  # navigation label without emojis
     if not page.meta.get("description"):
-        page.meta["description"] = f"{title}: concepts, examples and interview questions with answers."
+        page.meta["description"] = f"{title}: concepts and examples for technical interviews."
     _pages.append((folder, page.file.src_uri, title, page.canonical_url, page.meta["description"]))
     return html
 
@@ -126,7 +126,8 @@ def on_post_build(config):
         "",
         f"> {config['site_description'].strip()}",
         "",
-        "Each page explains one topic and ends with interview questions and answers.",
+        "Each page explains one topic. Computer Networks, Operating Systems, DBMS, OOP and System Design pages "
+        "include interview questions with model answers.",
         "",
     ]
     for folder in ORDER + [None]:
