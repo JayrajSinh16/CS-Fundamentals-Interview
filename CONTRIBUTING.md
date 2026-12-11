@@ -4,7 +4,7 @@ Thanks for helping improve this repository. The most useful contributions are fi
 
 ## How Changes Get In
 
-`main` is protected. Every change goes through a pull request and must be approved by the repository owner (see [`.github/CODEOWNERS`](./.github/CODEOWNERS)) before it is merged.
+`main` is protected. Every change goes through a pull request and must be approved by the repository owner (see [`.github/CODEOWNERS`](https://github.com/JayrajSinh16/CS-Fundamentals-Interview/blob/main/.github/CODEOWNERS)) before it is merged.
 
 1. Fork the repository and create a branch from `main`, for example `fix/dns-root-servers` or `docs/os-file-systems`.
 2. Make your change and check it against the checklist below.
