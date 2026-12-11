@@ -338,6 +338,29 @@ if __name__ == "__main__":
     asyncio.run(demo_basic_stream_processing())
 ```
 
+## 🎯 Interview Questions & Answers
+
+### Q: What is the difference between event time and processing time?
+**Answer:** Event time is when an event actually happened, usually a timestamp set by the producer; processing time is the clock of the machine that handles the event. The two drift apart because of network delays, retries, offline mobile clients and backlogs, so events often arrive late and out of order. Processing-time windows are simple and fast, but their results change if the job falls behind or replays data. Event-time windows give correct, repeatable results, at the cost of buffering data and deciding how long to wait for stragglers.
+
+### Q: What is a watermark, and how does it help with late data?
+**Answer:** A watermark is the engine's running estimate of event-time progress: a watermark at time T says that no more events with timestamps at or before T are expected. When the watermark passes the end of an event-time window, the engine can emit that window's result and later free its state. A common strategy sets the watermark to the highest timestamp seen minus a fixed out-of-orderness bound, such as 30 seconds. A larger bound catches more stragglers but delays every result. Events that still arrive behind the watermark are late; depending on configuration, they are dropped, sent to a side output or used to update an earlier result.
+
+### Q: What is state in stream processing, and why is it the hard part?
+**Answer:** State is anything an operator remembers between events, such as running counts, open windows, the buffered side of a join or the IDs already seen. Engines usually partition state by key, so each parallel task owns the state for its keys and keeps it in memory or in an embedded store such as RocksDB. The hard parts are size, because state grows without limit unless windows or a time-to-live bound it; durability, because a crash must not lose it; and rescaling, because state must move when parallelism changes. Flink makes state durable with periodic checkpoints, and Kafka Streams with changelog topics.
+
+### Q: At-most-once, at-least-once and exactly-once: what does each guarantee?
+**Answer:** At-most-once may lose events but never applies them twice, at-least-once never loses events but may apply some twice, and exactly-once means each event affects the results once even when failures force retries. Exactly-once engines do not avoid reprocessing; they make it invisible. Flink rolls state and input offsets back to the same checkpoint and replays, and Kafka Streams commits outputs, state changes and consumer offsets in one Kafka transaction. End-to-end exactly-once also needs a replayable source and an idempotent or transactional sink; otherwise an external system can still receive duplicates.
+
+### Q: How would you deduplicate a stream of payment events when producers can send the same event more than once?
+**Answer framework:**
+
+1. **Clarify:** whether each event carries a unique ID set by the producer, and how far apart duplicates can arrive (seconds apart after a retry, or days apart after a replay).
+2. **Keyed state:** key the stream by event ID, keep a seen marker in state, and drop any event whose ID is already present.
+3. **Bound the state:** expire markers with a time-to-live or once the watermark passes the duplicate window, and use a disk-backed state store such as RocksDB if the window holds many IDs.
+4. **Second line of defense:** make the sink idempotent, for example an upsert or a unique constraint on the payment ID, so duplicates that slip past the window cause no harm.
+5. **Trade-off:** a longer window catches more duplicates but costs more state; avoid probabilistic filters such as Bloom filters here, because a false positive would drop a real payment.
+
 ## 🏗️ Related Topics
 
 This document covers the basics of stream processing. For more advanced topics, see:

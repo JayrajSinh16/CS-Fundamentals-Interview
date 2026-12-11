@@ -1008,6 +1008,29 @@ if __name__ == "__main__":
     asyncio.run(demo_stream_performance())
 ```
 
+## 🎯 Interview Questions & Answers
+
+### Q: What is backpressure, and how do stream processing systems handle it?
+**Answer:** Backpressure is the signal that a downstream stage cannot keep up, which makes upstream stages slow down instead of letting buffers grow without limit. Flink uses bounded network buffers with credit-based flow control, so a slow operator stops granting credit and its upstream tasks wait until space frees up. In pull-based systems such as Kafka, consumers simply read more slowly and the backlog shows up as consumer lag. Backpressure is a symptom: find the slowest operator, often a sink or an external lookup, then speed it up, scale it out or, where the data allows, sample or shed load.
+
+### Q: How does batching trade throughput against latency in stream processing?
+**Answer:** Larger batches raise throughput but add latency, because each record waits until the batch fills or a timeout fires. Batching spreads fixed costs, such as network round trips, system calls and per-request database work, across many records. Common knobs include the Kafka producer's linger.ms and batch.size, Flink's network buffer timeout, and the trigger interval in Spark Structured Streaming. Choose the setting from the latency target: a fraud check that must answer in milliseconds needs small batches or none, while a job that loads a warehouse every minute can use large ones.
+
+### Q: How should a streaming job decide when to scale out, and what limits how far it can scale?
+**Answer:** Scale on whether the job keeps up, such as growing consumer lag or operators that are busy or backpressured most of the time, rather than on CPU alone. CPU can look low while a job waits on a slow external call, and it can be high while lag is still falling. Limits come from source partitions (a Kafka consumer group gives each partition to at most one consumer), from hot keys that always land on one task, and from keyed state that must be redistributed; Flink, for example, typically rescales by restarting from a checkpoint or savepoint. Add cooldowns so a rescale pause does not trigger another scaling decision.
+
+### Q: What is a hot key, and how do you handle data skew in a streaming job?
+**Answer:** A hot key is a key that receives far more events than the others, so the one task that owns it becomes the bottleneck while other tasks sit idle. You spot it when one partition's lag or one subtask's busy time is much higher than the rest. For aggregations, a common fix is two-phase aggregation: add a random salt to the key, pre-aggregate on the salted key across many tasks, then merge the partial results by the original key. Local pre-aggregation before the shuffle and a separate path for known hot keys also help. Salting works only when partial results can be merged, such as sums, counts or sketches.
+
+### Q: How would you diagnose and fix consumer lag that keeps growing during peak hours?
+**Answer framework:**
+
+1. **Locate:** check lag per partition; growth on a few partitions points to skew, while growth on all of them points to a slow stage or too little capacity.
+2. **Find the bottleneck:** look for the operator that is busy or backpressured, and check GC pauses, checkpoint duration and state backend latency.
+3. **Fix slow I/O:** batch sink writes, use asynchronous I/O with caching for enrichment lookups, and prefer compact formats such as Avro or Protobuf over JSON.
+4. **Add capacity:** raise parallelism up to the partition count, add partitions if needed (this changes which partition each key maps to), and handle hot keys with salting or pre-aggregation.
+5. **Verify and prevent:** confirm lag drains after the peak, then load-test at peak rates and autoscale on lag.
+
 ---
 
 **Key Features:**

@@ -1157,6 +1157,29 @@ if __name__ == "__main__":
     asyncio.run(demo_stream_processing_engines())
 ```
 
+## 🎯 Interview Questions & Answers
+
+### Q: What is the difference between record-at-a-time and micro-batch stream processing?
+**Answer:** A record-at-a-time engine processes each event as soon as it arrives, while a micro-batch engine collects events for a short interval and runs each interval as a small batch job. Flink, Kafka Streams and Storm work record by record and can reach millisecond latency. Spark Structured Streaming uses micro-batches by default, which adds latency of roughly one batch interval but reuses Spark's batch engine, gives high throughput and makes recovery simple, since a failed batch can be rerun. Spark also offers a continuous processing mode with lower latency, but it supports only a limited set of operations.
+
+### Q: How does Apache Flink take a consistent checkpoint of a running job?
+**Answer:** Flink uses asynchronous barrier snapshotting, a variant of the Chandy-Lamport algorithm. The JobManager periodically has the sources inject checkpoint barriers into the stream; in the default aligned mode, an operator that has received the barrier on all its inputs snapshots its state to durable storage, such as S3 or HDFS, and forwards the barrier. Because every operator snapshots at the same logical point in the stream, the checkpoint holds consistent state together with the source offsets that produced it. After a failure, Flink restores the latest completed checkpoint and rewinds the sources to those offsets; sinks that use two-phase commit extend this to exactly-once output.
+
+### Q: How does Apache Storm guarantee at-least-once processing?
+**Answer:** Storm tracks each tuple a spout emits, along with every tuple derived from it, and replays the spout tuple if that tree is not fully acknowledged in time. Bolts anchor output tuples to their input and ack the input when done, and acker tasks track each tree compactly by XOR-ing 64-bit tuple IDs. If a bolt fails a tuple or the message timeout (30 seconds by default) expires, the spout's fail method is called and can re-emit the tuple. Replays can create duplicates, so core Storm is at-least-once; the Trident API adds exactly-once state updates.
+
+### Q: Flink vs Kafka Streams vs Spark Structured Streaming: when would you pick each?
+**Answer:** Pick Kafka Streams when data already lives in Kafka and you want processing inside ordinary application services, Flink for large, low-latency stateful jobs with rich event-time handling, and Spark Structured Streaming when your team and pipelines already run on Spark. Kafka Streams is a library with no separate cluster: you scale by running more instances, but its inputs and outputs are Kafka topics. Flink runs its own cluster, connects to many sources and sinks, and handles very large state and CEP, at the cost of more operational work. Spark shares DataFrame code between batch and streaming and suits jobs that can accept sub-second to second latency.
+
+### Q: How would you scale a stateful streaming job when input traffic triples?
+**Answer framework:**
+
+1. **Find the bottleneck:** watch consumer lag, backpressure, CPU and checkpoint duration to see which operator falls behind, and whether a few hot keys rather than total volume cause it.
+2. **Check the parallelism ceiling:** a Kafka source cannot use more consumers than the topic has partitions, so add partitions first if needed; with the default partitioner this remaps some keys, so ordering between a key's old and new records is not guaranteed.
+3. **Rescale the job:** in Flink, take a savepoint and restart with higher parallelism, and keyed state is redistributed by key group up to the max parallelism set when the job first started; in Kafka Streams, start more instances, and tasks move with their state restored from changelog topics, which standby replicas speed up.
+4. **Fix hot keys:** pre-aggregate locally, or split a hot key into salted sub-keys and combine the partial results in a second stage.
+5. **Tune state:** use an on-disk backend such as RocksDB with incremental checkpoints, set state time-to-live, and add capacity ahead of known peaks, because rescaling a stateful job takes time.
+
 ---
 
 **Key Features:**

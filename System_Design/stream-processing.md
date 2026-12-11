@@ -1336,6 +1336,29 @@ if __name__ == "__main__":
     asyncio.run(demo_real_time_analytics())
 ```
 
+## 🎯 Interview Questions & Answers
+
+### Q: What is stream processing, and how is it different from batch processing?
+**Answer:** Stream processing computes results continuously as events arrive, while batch processing runs a job over a bounded dataset that has already been collected. A streaming job runs all the time and updates its output within milliseconds to seconds; a batch job usually runs on a schedule, so its results are only as fresh as its last run. Streaming suits cases where the value of data decays quickly, such as fraud checks, alerting, live dashboards and keeping caches or search indexes in sync with a database. Batch is still simpler and cheaper for reports, backfills and large historical recomputation.
+
+### Q: What role does a durable log such as Apache Kafka play in a stream processing system?
+**Answer:** The log is a durable, ordered and replayable buffer between the systems that produce events and the jobs that process them. Kafka splits each topic into partitions, each an append-only log with sequential offsets, and the default partitioner sends records with the same key to the same partition, so per-key order is preserved. Consumers track their own offsets, so a job can resume from its last committed position after a crash, several jobs can read the same events independently, and a new job can replay history within the retention period. The log also absorbs traffic bursts: a slow consumer falls behind instead of losing data.
+
+### Q: What is complex event processing (CEP)?
+**Answer:** Complex event processing detects patterns across several events, such as a login from a new device followed by a large transfer within 10 minutes, and emits a higher-level event when the pattern matches. Ordinary operators handle one event or one aggregate at a time; a CEP engine keeps per-key state about partial matches and checks order, timing and conditions. Typical uses are fraud rules, monitoring (for example, three failed health checks in a row) and IoT alerts. Flink ships a CEP library, and SQL engines that support the MATCH_RECOGNIZE clause, including Flink SQL, can express the same kind of pattern.
+
+### Q: Lambda vs Kappa architecture: when would you pick each?
+**Answer:** Pick Kappa when one streaming pipeline can produce every result, including reprocessing, and Lambda when some results need a separate batch layer. Lambda runs a batch layer that periodically recomputes accurate views from all historical data and a speed layer that covers recent data with low latency, then merges the two at query time; the cost is keeping the same logic correct in two systems. Kappa treats everything as a stream and reprocesses history by replaying the log through a new version of the job. It is simpler to maintain but needs long log retention or an archived copy, plus an engine with solid event-time and state support.
+
+### Q: How would you design a real-time fraud detection pipeline for card transactions?
+**Answer framework:**
+
+1. **Clarify:** whether the decision must block the payment inline or can flag it afterwards, the transaction volume, and the cost of a false positive versus a missed fraud.
+2. **Ingest:** publish transactions to a log such as Kafka, keyed by card ID so that each card's events stay in order in one partition.
+3. **Compute features:** keep per-card state in a stream processor, such as spend in the last hour, transaction counts in sliding windows, distance from the previous location and new-device flags, and enrich events with customer profiles through a stream-table join.
+4. **Decide:** score each event with rules and an ML model, use CEP for multi-step patterns, and send alerts to a case-management service; for inline blocking, keep the synchronous path short and read precomputed features from a low-latency store.
+5. **Reliability:** use checkpointed state and idempotent writes so a restart neither loses nor double-counts transactions, and replay past data to test new rules before enabling them.
+
 ---
 
 **Key Takeaway**: Stream processing enables real-time data processing for immediate insights and actions. The choice between batch and stream processing depends on latency requirements, data volume, and use case complexity. Modern stream processing frameworks provide fault tolerance, exactly-once semantics, and flexible windowing operations to handle complex real-time analytics scenarios.
