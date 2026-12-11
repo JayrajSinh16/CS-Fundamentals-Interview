@@ -24,7 +24,11 @@ graph TD
 All nodes see the same data at the same time. When a write occurs, all subsequent reads must return the updated value.
 
 ### Availability (A)
-The system remains operational and responsive. Every request receives a response (success or failure).
+Every request received by a non-failing node gets a **non-error** response, though not necessarily one with the most recent data. An error or a timeout does not count as available.
+
+During a partition, a system that preserves **consistency** may reject a request (return an error) rather than risk an inconsistent answer. A system that preserves **availability** keeps answering, and may return stale data.
+
+> This is CAP's narrow definition. It is not the same as availability measured as an uptime percentage (see [Availability Calculation](#availability-calculation) below).
 
 ### Partition Tolerance (P)
 The system continues to function despite network failures that prevent communication between nodes.
