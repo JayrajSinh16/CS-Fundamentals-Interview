@@ -1,0 +1,53 @@
+name: Content checks
+
+# Links between pages (including #anchors) are checked by the Website workflow's
+# strict MkDocs build. This workflow checks what that build can't see:
+# - Mermaid diagrams: a syntax error shows readers an error box instead of a diagram.
+# - Links to other websites: they break over time, so they're also checked weekly.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 6 * * 1"  # Mondays 06:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: content-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mermaid:
+    name: Mermaid diagrams
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Install Mermaid (the major version the website uses) and jsdom
+        run: npm install --no-save --no-package-lock --no-audit --no-fund --prefix website/checks mermaid@11 jsdom
+      - name: Parse every diagram
+        run: node website/checks/mermaid.mjs
+
+  links:
+    name: External links
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # Links inside code blocks are examples (api.example.com, localhost and so
+      # on), and lychee skips code blocks by default.
+      - uses: lycheeverse/lychee-action@v2
+        with:
+          args: >-
+            --no-progress
+            --max-retries 3
+            --exclude-all-private
+            --exclude-path website
+            --accept 200..=299,403,429
+            './**/*.md'
+          fail: true

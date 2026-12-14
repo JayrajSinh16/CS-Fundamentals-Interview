@@ -106,7 +106,7 @@ graph TB
     COMPRESSION --> CACHING
     
     style THROUGHPUT_MONITOR fill:#ff9999
-    style AUTO_SCALING fill:#99ff99
+    style SCALING_CONTROLLER fill:#99ff99
     style BATCH_PROCESSING fill:#9999ff
 ```
 

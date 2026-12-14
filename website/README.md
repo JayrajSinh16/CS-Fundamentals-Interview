@@ -4,7 +4,7 @@ The repository's Markdown is published as a searchable website at
 <https://jayrajsinh16.github.io/CS-Fundamentals-Interview/>, built with
 [MkDocs Material](https://squidfunk.github.io/mkdocs-material/) and deployed by
 `.github/workflows/website.yml` on every push to `main`. Pull requests run the
-same build (with `--strict`, so broken links fail the check) without deploying.
+same build (with `--strict`, so broken links and `#anchors` between pages fail the check) without deploying.
 
 Topic pages are edited in their subject folders as usual; nothing in this
 folder needs to change when you add or edit a page.
@@ -17,6 +17,7 @@ folder needs to change when you add or edit a page.
 | `overrides/main.html` | `<title>` and Open Graph / Twitter card tags |
 | `static/` | Files copied into the site as-is: the social preview image and the IndexNow key file |
 | `indexnow.py` | After each deploy, tells Bing and other IndexNow search engines which pages changed |
+| `checks/mermaid.mjs` | Parses every Mermaid diagram with the Mermaid version the site uses; run by `.github/workflows/content-checks.yml`, which also checks links to other websites weekly |
 
 ## Preview locally
 
