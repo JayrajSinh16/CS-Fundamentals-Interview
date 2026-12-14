@@ -40,7 +40,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       # Links inside code blocks are examples (api.example.com, localhost and so
-      # on), and lychee skips code blocks by default.
+      # on), and lychee skips code blocks by default. GitHub's stargazers page
+      # returns 404 to signed-out visitors such as this check, so it's excluded.
       - uses: lycheeverse/lychee-action@v2
         with:
           args: >-
@@ -49,5 +50,6 @@ jobs:
             --exclude-all-private
             --exclude-path website
             --accept 200..=299,403,429
+            --exclude 'github\.com/[^/]+/[^/]+/stargazers'
             './**/*.md'
           fail: true
