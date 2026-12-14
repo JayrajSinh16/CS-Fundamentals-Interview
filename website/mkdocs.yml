@@ -73,7 +73,7 @@ validation:
   omitted_files: info
   absolute_links: info
   unrecognized_links: info
-  anchors: info
+  anchors: warn
   not_found: warn
 
 extra:

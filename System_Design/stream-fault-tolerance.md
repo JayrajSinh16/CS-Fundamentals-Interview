@@ -41,7 +41,7 @@ graph TB
     
     subgraph "Storage Systems"
         DISTRIBUTED_FS[Distributed File Systems]
-        OBJECT_STORAGE[Object Storage (S3/GCS)]
+        OBJECT_STORAGE["Object Storage (S3/GCS)"]
         DATABASE_BACKENDS[Database Backends]
         MEMORY_STORES[In-Memory Stores]
         REPLICATED_LOGS[Replicated Logs]
