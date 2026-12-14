@@ -465,34 +465,40 @@ curl -X OPTIONS "https://api.example.com/users/123" \
   -H "Authorization: Bearer token123"
 ```
 
-## Interview Questions
+## 🎯 Interview Questions & Answers
 
-1. **Q: Explain the difference between PUT and PATCH methods.**
-   **A:** PUT replaces the entire resource (full update) and is idempotent. PATCH applies partial modifications and may not be idempotent. PUT requires sending all fields, PATCH only sends fields to update.
+### Q: Explain the difference between PUT and PATCH methods.
+**Answer:** PUT sends a complete new representation that replaces the target resource, while PATCH sends a set of changes to apply to it. PUT is idempotent, so a retry is safe, and it can also create a resource at a client-chosen URI. PATCH is not idempotent by definition, though many PATCH operations, such as setting a field to a fixed value, are idempotent in practice. PATCH needs a patch format, typically JSON Merge Patch (`application/merge-patch+json`) or JSON Patch (`application/json-patch+json`), and saves bandwidth when only a few fields change.
 
-2. **Q: Why is GET considered safe and idempotent?**
-   **A:** Safe because it doesn't modify server state (no side effects). Idempotent because multiple identical GET requests return the same result without changing the resource.
+### Q: Why is GET considered safe and idempotent?
+**Answer:** GET is safe because its defined meaning is retrieval only: the client neither requests nor expects any change to server state. It is idempotent because every safe method is: repeating it has the same intended effect on the server as sending it once, which is no change. Idempotent does not mean identical responses, since the resource may change between calls. Servers may still log requests or update view counters, but they must not treat a GET as a request to change data, which is why crawlers, prefetchers and caches can issue GETs freely.
 
-3. **Q: When would you use POST vs PUT for creating resources?**
-   **A:** Use POST when the server assigns the resource ID (e.g., POST /api/users). Use PUT when the client specifies the ID (e.g., PUT /api/users/123). POST is not idempotent; PUT is idempotent.
+### Q: When would you use POST vs PUT for creating resources?
+**Answer:** Use POST when the server chooses the new resource's identifier, and PUT when the client knows the exact URI it wants to create. `POST /users` lets the server assign `/users/123` and return it in `Location` with `201 Created`; `PUT /users/alice` or `PUT /files/report.pdf` creates or replaces the resource at that exact URI. Because PUT is idempotent, a retried create is safe, while a retried POST can create duplicates unless you add an idempotency key. PUT-to-create also assumes the client can generate unique IDs, such as UUIDs.
 
-4. **Q: What's the purpose of the OPTIONS method?**
-   **A:** Discovers allowed methods and capabilities for a resource. Commonly used in CORS preflight requests to check if a cross-origin request is allowed before sending the actual request.
+### Q: What's the purpose of the OPTIONS method?
+**Answer:** OPTIONS asks the server which communication options are available for a resource, typically answered with the allowed methods in an `Allow` header. Its most common use today is the CORS preflight: before a cross-origin request that is not simple (for example one using `PUT`, `DELETE` or `Content-Type: application/json`), the browser sends OPTIONS with `Origin` and `Access-Control-Request-Method`, and the server replies with `Access-Control-Allow-*` headers. OPTIONS is safe and idempotent; its responses are not stored by HTTP caches, though browsers cache preflight results for up to `Access-Control-Max-Age` seconds.
 
-5. **Q: How do you handle bulk operations in REST?**
-   **A:** Use POST to a collection endpoint with an array of resources (POST /api/users/bulk) or create a specific bulk resource endpoint. Return appropriate status codes and indicate partial success/failure.
+### Q: How do you handle bulk operations in REST?
+**Answer framework:**
 
-6. **Q: What makes DELETE idempotent even though it modifies state?**
-   **A:** The result is the same regardless of how many times you call it - the resource is gone. The first DELETE removes it, subsequent DELETEs have no effect (resource already doesn't exist).
+1. **Choose the endpoint:** accept an array at a batch sub-resource such as `POST /users/bulk`, or use `PATCH` on the collection for bulk updates.
+2. **Set limits:** cap the number of items per request and validate the whole payload up front.
+3. **Decide on atomicity:** either all-or-nothing in one transaction, or independent items with per-item results.
+4. **Report per-item results:** return each item's status, ID or error in request order, using `207 Multi-Status` or `200 OK` with a results array when some items fail.
+5. **Go async for large jobs:** return `202 Accepted` with a job URL, and accept idempotency keys so retries do not duplicate items.
 
-7. **Q: How should you handle non-CRUD operations in REST?**
-   **A:** Model them as resources or use POST for actions. Examples: POST /api/users/123/activate, POST /api/orders/123/cancel. Avoid verbs in URLs when possible.
+### Q: What makes DELETE idempotent even though it modifies state?
+**Answer:** DELETE is idempotent because idempotency is about the server state after the request, not about whether the request changes state or what response it returns. The first `DELETE /users/123` removes the resource; repeating it leaves the server in the same state, with the resource still gone, so many identical requests have the same effect as one. The responses can differ: the first may return `204 No Content` and later ones `404 Not Found`, which is allowed. That is why a client can safely retry a DELETE after a timeout, unlike a POST.
 
-8. **Q: What's the difference between 200 and 204 status codes for successful operations?**
-   **A:** 200 OK includes a response body with data. 204 No Content indicates success but no response body (common for DELETE operations or successful updates with no data to return).
+### Q: How should you handle non-CRUD operations in REST?
+**Answer:** Model non-CRUD operations as resources where you can, and fall back to POST on a clearly named action sub-resource where you cannot. For example, cancelling an order can be `PATCH /orders/42` with a new status or `POST /orders/42/cancellation`, sending an email can be `POST /emails`, and a calculation can be a safe `GET /shipping-quotes?weight=2&to=DE`. When a controller-style route such as `POST /users/123/activate` is clearer, use that style consistently and document it. Long-running actions should return `202 Accepted` with a job resource to poll.
 
-9. **Q: How do conditional requests work with HTTP methods?**
-   **A:** Use headers like If-Match (ETag), If-None-Match, If-Modified-Since to make requests conditional. Prevents race conditions and unnecessary transfers. Returns 304 Not Modified or 412 Precondition Failed.
+### Q: What's the difference between 200 and 204 status codes for successful operations?
+**Answer:** `200 OK` means success and normally carries a response body, while `204 No Content` means success with deliberately no body. Use 200 when the client needs data back, such as the updated resource after a PUT or PATCH, and 204 when there is nothing useful to return, such as after a DELETE or a settings update. A 204 response cannot contain content, but it can include headers such as `ETag`. Pick one convention per operation type and document it, because clients handle the two differently.
 
-10. **Q: Why is POST not idempotent?**
-    **A:** Each POST request typically creates a new resource or triggers a new action, resulting in different outcomes. Multiple POST requests to create users would create multiple users with different IDs.
+### Q: How do conditional requests work with HTTP methods?
+**Answer:** Conditional requests add a precondition header, and the server performs the method only if the precondition holds for the resource's current version. For reads, `GET` with `If-None-Match` (an ETag) or `If-Modified-Since` returns `304 Not Modified` with no body when nothing changed, saving bandwidth. For writes, `PUT`, `PATCH` or `DELETE` with `If-Match` or `If-Unmodified-Since` succeeds only if nobody else changed the resource; otherwise the server returns `412 Precondition Failed`. This gives optimistic concurrency control and prevents lost updates, and a server can insist on it by returning `428 Precondition Required`.
+
+### Q: Why is POST not idempotent?
+**Answer:** POST is not idempotent because its meaning is defined by the target resource and usually amounts to "process this as a new submission", so each request can have a new effect. Sending `POST /orders` twice typically creates two orders with different IDs, which is why retrying after a timeout is risky and why browsers warn before resubmitting a form. You can make a specific POST endpoint safe to retry by having clients send an `Idempotency-Key` header and returning the stored result when the same key arrives again.

@@ -695,34 +695,34 @@ Response: 200 OK
 Content-Type: application/json
 ```
 
-## Interview Questions
+## 🎯 Interview Questions & Answers
 
-1. **Q: What is content negotiation and why is it important?**
-   **A:** Content negotiation allows a single URL to serve multiple representations (formats, languages, encodings) of the same resource. It's important for API flexibility, supporting diverse clients, internationalization, and maintaining clean URL structures while serving different content types.
+### Q: What is content negotiation, and why is it important?
+**Answer:** Content negotiation is the HTTP mechanism for choosing among several representations of the same resource, such as JSON or XML, English or Spanish, gzip or Brotli. In proactive (server-driven) negotiation, the client states its preferences in `Accept`, `Accept-Language` and `Accept-Encoding`, and the server picks the best match and labels it with `Content-Type`, `Content-Language` and `Content-Encoding`. It lets one URL serve different clients without separate endpoints, supports localization and compression, and keeps a resource's identity separate from its format. The server must also send `Vary` so caches keep the variants apart.
 
-2. **Q: How do quality values (q-values) work in content negotiation?**
-   **A:** Q-values (0.0-1.0) indicate preference order in Accept headers. Higher values mean higher preference. Example: `Accept: application/json;q=0.9,application/xml;q=0.6` prefers JSON over XML. Default q-value is 1.0.
+### Q: How do quality values (q-values) work in content negotiation?
+**Answer:** A q-value is a weight from 0 to 1, with up to three decimal places, that ranks how much the client wants each option; when it is omitted, it is 1. In `Accept: application/json, application/xml;q=0.8, */*;q=0.1`, JSON is preferred, XML comes next, and anything else is a last resort. `q=0` means "not acceptable", so `Accept-Encoding: gzip, identity;q=0` refuses uncompressed responses. When several ranges match a type, the most specific one sets its weight: with `text/*;q=0.3, text/html`, HTML gets 1 and other text types get 0.3. The server serves the highest-weighted option it supports.
 
-3. **Q: What's the purpose of the Vary header in content negotiation?**
-   **A:** Vary tells caches which request headers affect the response content. Example: `Vary: Accept, Accept-Language` means caches must consider both headers when storing/serving cached responses. Without it, wrong cached responses might be served.
+### Q: What is the purpose of the Vary header in content negotiation?
+**Answer:** `Vary` tells caches which request headers were used to select the response, so they store and reuse a separate variant for each combination of values. If a response carries `Vary: Accept, Accept-Language`, a cache may reuse it only for requests whose `Accept` and `Accept-Language` match the original request. Without `Vary`, a CDN could serve a cached XML or Spanish response to a client that asked for JSON or English. Keep the list short and normalize header values where possible, because each listed header multiplies cache entries; `Vary: *` means a cache can never reuse the response.
 
-4. **Q: How can content negotiation be used for API versioning?**
-   **A:** Use vendor-specific media types in Accept header: `Accept: application/vnd.myapi.v2+json`. This keeps URLs clean while allowing version-specific representations. Better than URL-based versioning for REST compliance.
+### Q: How can content negotiation be used for API versioning?
+**Answer:** Put the version in a vendor media type that the client requests with `Accept`, for example `Accept: application/vnd.myapi.v2+json`. The server returns that type in `Content-Type`, adds `Vary: Accept` for caches, and returns `406 Not Acceptable` if the version is not supported. This treats a version as another representation of the same resource, so the URL stays stable, which many consider closer to REST. The costs are that versions are less visible in logs and browsers, harder to test with simple tools and harder to route in some gateways, which is why path versioning remains more common.
 
-5. **Q: What should happen when a server can't satisfy a content negotiation request?**
-   **A:** Return 406 Not Acceptable with details about available formats. Include helpful error message, list of supported formats, and documentation links. Don't silently ignore client preferences.
+### Q: What should happen when a server can't satisfy a content negotiation request?
+**Answer:** RFC 9110 lets the server either send `406 Not Acceptable` or ignore the preference and return a default representation. A strict API usually returns `406` with a body listing the supported media types, which makes the mismatch obvious; a lenient one returns its default, such as JSON, with the real `Content-Type`, so the client can detect what it got. For an unsupported language, falling back to a default language with the correct `Content-Language` is normal. A request body in a format the server does not accept is a different case and gets `415 Unsupported Media Type`.
 
-6. **Q: How does content negotiation affect caching strategies?**
-   **A:** Responses must include appropriate Vary headers. Caches store separate entries for different Accept combinations. ETags should incorporate content type. Consider cache efficiency when supporting many formats.
+### Q: How does content negotiation affect caching strategies?
+**Answer:** Every negotiated header multiplies the number of cached variants, so responses must declare those headers in `Vary` and caches must include them in the key. A response that varies on `Accept`, `Accept-Language` and `Accept-Encoding` can be stored once per combination of values, and raw values vary widely between clients. Normalize headers at the CDN into a few buckets, such as the languages you support, vary only on headers that really change the output, and give each variant its own `ETag`, since a strong ETag should be unique across a resource's representations. For heavily cached content, putting the language or format in the URL avoids `Vary` altogether.
 
-7. **Q: What's the difference between server-driven and agent-driven negotiation?**
-   **A:** Server-driven: server automatically chooses best representation based on Accept headers. Agent-driven: server returns 300 Multiple Choices with available options, client makes explicit choice. Server-driven is more common and efficient.
+### Q: What is the difference between server-driven and agent-driven negotiation?
+**Answer:** In server-driven (proactive) negotiation, the server chooses the representation from the request's `Accept` headers in a single round trip; in agent-driven (reactive) negotiation, the server lists the available representations and the client picks one. Proactive negotiation is fast and almost universal, but the server must decide from limited information and needs `Vary` for caching. Reactive negotiation lets the client decide with full information, typically after a `300 Multiple Choices` response that lists alternative URIs, but it costs an extra request and HTTP defines no standard format for the list, so APIs rarely use it.
 
-8. **Q: How do you implement language negotiation in REST APIs?**
-   **A:** Use Accept-Language header from client, match against available languages, consider regional preferences (en-US vs en), provide fallback to default language, and include Content-Language in response with Vary: Accept-Language.
+### Q: How do you implement language negotiation in REST APIs?
+**Answer:** Read `Accept-Language`, match its language tags against the locales you support, and return the best one with `Content-Language` and `Vary: Accept-Language` in the response. Use a standard matching algorithm such as RFC 4647 lookup, so `en-GB` falls back to `en` when there is no British English, and honor q-values. When nothing matches, serve a documented default language rather than `406`. Let users override the header with an explicit choice, such as a `lang` parameter or a profile setting, because the header reflects device settings. Translate only human-readable text, and keep codes, enums, numbers and dates in machine-readable formats.
 
-9. **Q: What are the performance implications of content negotiation?**
-   **A:** Multiple format support increases server complexity, transformation overhead, cache storage requirements. Mitigate with: format-specific optimizations, efficient serialization, strategic caching, and limiting supported formats to essentials.
+### Q: What are the performance implications of content negotiation?
+**Answer:** Choosing a representation is cheap; the costs come from producing several formats and from storing more cache variants. Each extra format adds serialization work and test surface, compression costs CPU on every response unless the result is cached or precompressed, and every header in `Vary` splits the cache and lowers hit rates. Keep the set of supported formats small, use JSON as the fast default, cache serialized or compressed variants, and precompress static content with Brotli or gzip. Compression usually pays off for large text responses but not for tiny payloads or already-compressed content such as images.
 
-10. **Q: How should mobile vs desktop clients handle content negotiation differently?**
-    **A:** Mobile clients might prefer: compressed formats (gzip), minimal data (field selection), efficient formats (binary vs text), lower quality images. Desktop clients might prefer: full data, high-quality media, multiple formats for compatibility. Use User-Agent or custom headers to differentiate.
+### Q: How should mobile vs desktop clients handle content negotiation differently?
+**Answer:** Mobile and desktop clients should state what they need through standard headers and explicit parameters, rather than the server guessing from `User-Agent`. Mobile clients should always send `Accept-Encoding` for compression, request smaller payloads through field selection or a lighter representation, ask for image sizes and formats that suit the screen, and can send the `Save-Data` client hint on constrained networks. Desktop clients can request fuller representations. Varying responses on `User-Agent` is brittle and ruins cache hit rates because it has so many distinct values; if you must split by device class, map it to a small set of values first.

@@ -153,7 +153,7 @@ Response: 400 Bad Request
 **Advantages:**
 - Clean, unchanging URLs
 - More RESTful approach
-- Easier to cache (with Vary header)
+- Cacheable if responses include a Vary header
 - Follows HTTP standards
 
 **Disadvantages:**
@@ -775,34 +775,46 @@ components:
           $ref: '#/components/schemas/UserProfile'
 ```
 
-## Interview Questions
+## 🎯 Interview Questions & Answers
 
-1. **Q: What are the main API versioning strategies and their trade-offs?**
-   **A:** URL path versioning (clear but changes URLs), header versioning (clean URLs but less visible), query parameter versioning (easy to test but clutters URLs), content negotiation (RESTful but complex), and subdomain versioning (complete separation but infrastructure overhead).
+### Q: What are the main API versioning strategies and their trade-offs?
+**Answer:** The five common strategies differ mainly in how visible the version is, how well responses cache, and how closely they follow HTTP content negotiation.
 
-2. **Q: How do you handle backward compatibility when evolving APIs?**
-   **A:** Use additive changes only, maintain field aliases during transitions, provide deprecation warnings, implement gradual rollouts with feature flags, and maintain multiple version support with clear sunset timelines.
+- **URL path** (`/v1/users`): the most visible and the easiest to route, cache and test, but the resource URL changes with each version.
+- **Query parameter** (`?api-version=2`): easy to add and test, but easy to omit, and it mixes versioning with filtering.
+- **Custom header** (`API-Version: 2`): keeps URLs stable, but is less visible, and caches need `Vary` on that header.
+- **Media type** (`Accept: application/vnd.myapi.v2+json`): versions the representation, which fits content negotiation, but is the hardest to test and route.
+- **Subdomain** (`v2.api.example.com`): isolates deployments, at the cost of extra DNS, TLS and CORS setup.
 
-3. **Q: What's the difference between semantic versioning and date-based versioning for APIs?**
-   **A:** Semantic versioning (MAJOR.MINOR.PATCH) indicates breaking changes vs new features vs bug fixes. Date-based versioning (2025-08-27) indicates when changes were made, common for public APIs with frequent updates like Stripe or GitHub.
+### Q: How do you handle backward compatibility when evolving APIs?
+**Answer:** Make changes additive whenever possible, so existing clients keep working without a new version. Safe changes include new endpoints, new optional request fields and new response fields; breaking changes include removing or renaming fields, changing types or meanings, adding required inputs and tightening validation. Additive changes only stay safe if clients ignore unknown fields. When a break is unavoidable, serve the old and new forms side by side (field aliases or a new major version), announce the end date with `Deprecation` and `Sunset` headers, and check usage before removing anything. Contract tests against the OpenAPI spec catch accidental breaks.
 
-4. **Q: How do you properly deprecate an API version?**
-   **A:** Announce deprecation early with clear timeline, use HTTP headers (Deprecation, Sunset), provide migration guides, send warnings in responses, gradually reduce support, and finally return 410 Gone after sunset date.
+### Q: What is the difference between semantic versioning and date-based versioning for APIs?
+**Answer:** Semantic versioning uses MAJOR.MINOR.PATCH to signal the kind of change, while date-based versioning names each version by its release date, such as `2024-06-20`. Web APIs usually expose only the major number (`/v2`), because minor and patch releases are meant to be backward compatible. Date-based versioning, used by Stripe through its `Stripe-Version` header and by GitHub through `X-GitHub-Api-Version`, pins each client to the behavior of a specific date. It suits APIs that ship frequent small changes, but the provider typically has to maintain compatibility transforms for every supported date.
 
-5. **Q: What versioning strategy works best for microservices?**
-   **A:** Service-level versioning with semantic versioning, contract-first API design, independent service versions, consumer-driven contracts, and careful coordination between service versions to avoid breaking dependencies.
+### Q: How do you properly deprecate an API version?
+**Answer framework:**
 
-6. **Q: How do you version APIs when clients have different update cycles?**
-   **A:** Maintain multiple versions simultaneously, provide long deprecation periods, use feature flags for gradual rollouts, implement version negotiation, and offer automated migration tools where possible.
+1. **Announce early:** publish the deprecation, a sunset date and a migration guide, with enough lead time for clients' release cycles.
+2. **Signal in responses:** send the `Deprecation` header (RFC 9745) and the `Sunset` header (RFC 8594), plus a `Link` to the migration documentation.
+3. **Track usage:** log calls per version and per client, and contact the consumers who have not migrated.
+4. **Phase out:** freeze new features on the old version, and optionally run short, announced brownouts so remaining clients notice.
+5. **Retire:** after the sunset date, return `410 Gone` (or `404`) with a pointer to the replacement, then remove the code.
 
-7. **Q: What's the recommended approach for versioning REST APIs in production?**
-   **A:** Start with URL path versioning for simplicity, use semantic versioning for version numbers, provide comprehensive documentation, implement proper deprecation processes, and consider header-based versioning for more mature APIs.
+### Q: What versioning strategy works best for microservices?
+**Answer:** Version each service's contract independently and avoid breaking changes, because releases that must be coordinated across services defeat independent deployment. In practice this means additive changes, consumers that ignore unknown fields (the "tolerant reader" pattern), and consumer-driven contract tests, for example with Pact, that catch breaks before deployment. When a break is unavoidable, run the new major version alongside the old one until every consumer has moved. Event and message schemas need the same discipline, often enforced by a schema registry with compatibility rules.
 
-8. **Q: How do you handle database schema changes across API versions?**
-   **A:** Use database views for different API versions, implement data transformation layers, maintain backward-compatible schema changes, use event sourcing for version independence, and consider separate databases for major version differences.
+### Q: How do you version APIs when clients have different update cycles?
+**Answer:** Support several versions at once and set support windows around your slowest clients, such as mobile apps that users may never update. Pin each client to an explicit version, through the path, a header or a per-account default as Stripe does, so server releases never change behavior silently. Keep the number of live versions small by translating old versions to the current implementation in an adapter layer, track usage per version, and set a minimum supported version; mobile apps can show an "update required" screen when the server reports their version is too old.
 
-9. **Q: What are the challenges of maintaining multiple API versions?**
-   **A:** Code duplication and maintenance overhead, testing complexity across versions, documentation management, security patches across versions, performance monitoring per version, and coordinating client migrations.
+### Q: What is the recommended approach for versioning REST APIs in production?
+**Answer:** A common production default is a major version in the URL path, such as `/v1`, combined with additive changes so that a new major version is rare. Create a new version only for breaking changes, keep one core implementation with thin adapters for older versions, document each version in its own OpenAPI file and changelog, and publish a deprecation policy that uses the `Deprecation` and `Sunset` headers. Header or media-type versioning is a reasonable alternative when stable URLs matter more than visibility. A clear, consistently applied policy matters more than the mechanism.
 
-10. **Q: How do you implement version negotiation in REST APIs?**
-    **A:** Support version specification through multiple methods (header, query param, URL), implement fallback to supported versions, provide clear error messages for unsupported versions, and return version information in responses.
+### Q: How do you handle database schema changes across API versions?
+**Answer:** Decouple the API contract from the database schema, and change the schema with backward-compatible "expand and contract" migrations. First add the new columns or tables while keeping the old ones, then write to both and backfill, move readers to the new structure, and drop the old one only when no supported API version needs it. Each API version maps the shared domain model to its own response shape through serializers or DTOs, so `v1` can still return `name` while `v2` returns `full_name` from the same column. Separate databases per version are rarely worth the cost of keeping data in sync.
+
+### Q: What are the challenges of maintaining multiple API versions?
+**Answer:** Every live version multiplies the work for code, testing, documentation and operations. Bug and security fixes must be applied and tested in each version, CI must run every version's contract tests, docs and SDKs must be kept for each, and monitoring must break traffic and errors down by version. Diverging code paths also slow down new features, and some clients never migrate without pressure. Teams keep the cost down by limiting how many versions are live, sharing one core implementation with per-version adapters, and enforcing sunset dates.
+
+### Q: How do you implement version negotiation in REST APIs?
+**Answer:** The client states the version it wants, and the server either serves it, applies a documented default, or rejects the request. Middleware reads the version early, from the path, a custom header or the `Accept` media type, and routes to the matching handler or adapter. With media types, serve the best supported match, return `406 Not Acceptable` when none fits, and add `Vary: Accept` for caches. With a custom header, a missing value gets the documented default, preferably a pinned version rather than "latest", and an unknown value gets `400` with the supported versions listed. Echo the served version in the response.

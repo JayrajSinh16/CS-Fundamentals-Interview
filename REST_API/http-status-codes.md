@@ -10,7 +10,7 @@ HTTP status codes indicate the result of an HTTP request. Understanding proper s
 
 | Code | Name | Description | REST Usage |
 |------|------|-------------|------------|
-| 100 | Continue | Server received headers, client should send body | WebSocket upgrades |
+| 100 | Continue | Server received headers, client should send body | Large uploads (Expect: 100-continue) |
 | 101 | Switching Protocols | Server switching protocols | WebSocket handshake |
 | 102 | Processing | Server processing (WebDAV) | Long-running operations |
 
@@ -562,34 +562,34 @@ Response: 422 Unprocessable Entity (business rule violation)
 }
 ```
 
-## Interview Questions
+## 🎯 Interview Questions & Answers
 
-1. **Q: When should you use 201 vs 200 for successful requests?**
-   **A:** Use 201 Created when a new resource is successfully created (typically POST operations). Use 200 OK for successful operations that don't create new resources (GET, PUT, PATCH) or when returning the created resource data.
+### Q: When should you use 201 vs 200 for successful requests?
+**Answer:** Use `201 Created` when the request created one or more new resources, and `200 OK` for other successful requests that return content. A 201 should include a `Location` header pointing to the new resource and often returns its representation in the body. PUT returns 201 when it creates a resource at a new URI, and 200 or 204 when it replaces an existing one. Returning 200 for a POST that created something still works, but 201 tells clients and tools exactly what happened.
 
-2. **Q: What's the difference between 401 and 403 status codes?**
-   **A:** 401 Unauthorized indicates authentication is required or failed (missing/invalid credentials). 403 Forbidden means the request is authenticated but the user lacks permission to access the resource.
+### Q: What's the difference between 401 and 403 status codes?
+**Answer:** `401 Unauthorized` means the request lacks valid authentication credentials, while `403 Forbidden` means the server understood the request but refuses to allow it. Despite its name, 401 is about authentication: credentials are missing, invalid or expired, and the server must send a `WWW-Authenticate` header saying how to authenticate. 403 is about authorization: the client is known (or identity does not matter) but lacks permission, so resending the same credentials will not help. Some APIs return `404` instead of 403 to avoid revealing that a resource exists.
 
-3. **Q: When should you use 422 instead of 400?**
-   **A:** Use 400 Bad Request for syntax errors, malformed JSON, or invalid request format. Use 422 Unprocessable Entity for semantically correct requests that violate business rules or constraints.
+### Q: When should you use 422 instead of 400?
+**Answer:** Use `422 Unprocessable Content` when the request is well-formed and uses a supported media type but its content cannot be processed, such as an end date before the start date; use `400 Bad Request` for malformed requests, such as unparseable JSON or a malformed query parameter. RFC 9110 renamed 422 from "Unprocessable Entity" and moved it into core HTTP. Practice varies: many APIs use 400 for all validation errors, which is fine if it is consistent and the body explains each error, ideally as Problem Details (RFC 9457).
 
-4. **Q: How do you handle partial failures in bulk operations?**
-   **A:** Return 207 Multi-Status with individual status codes for each item, or use 200/422 with a response body detailing success/failure for each item in the batch.
+### Q: How do you handle partial failures in bulk operations?
+**Answer:** Report the outcome of each item separately, so the client knows exactly which items succeeded and which to retry. A common choice is `207 Multi-Status` (borrowed from WebDAV) or `200 OK` with a results array that gives each item's status code, ID or error. If any failure should cancel everything, make the operation atomic and return a single error such as `400` or `422` with per-item details. For large batches, return `202 Accepted` and expose results on a job resource. Avoid a plain `200 OK` that hides failed items.
 
-5. **Q: What status code should be returned for successful DELETE operations?**
-   **A:** Use 204 No Content for successful deletions when not returning data, or 200 OK if returning information about the deleted resource. Never use 404 if the resource was successfully deleted.
+### Q: What status code should be returned for successful DELETE operations?
+**Answer:** Return `204 No Content` when the deletion succeeded and there is nothing to send back, `200 OK` when the response includes a body describing the result, and `202 Accepted` when the deletion has been queued but not yet performed. RFC 9110 allows all three. A repeated DELETE on a resource that no longer exists commonly returns `404 Not Found` (or `410 Gone` if you track deletions), which does not break idempotency because the server state is unchanged. Some APIs return 204 on repeats too, to make client retries simpler.
 
-6. **Q: How should you handle rate limiting in APIs?**
-   **A:** Return 429 Too Many Requests with Retry-After header indicating when the client can retry. Include rate limit headers (X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset).
+### Q: How should you handle rate limiting in APIs?
+**Answer:** Return `429 Too Many Requests` when a client exceeds its limit, with a `Retry-After` header giving the number of seconds (or a date) to wait. Also expose the current quota on normal responses so clients can slow down before they hit the limit: many APIs use `X-RateLimit-Limit`, `X-RateLimit-Remaining` and `X-RateLimit-Reset`, and an IETF draft standardizes `RateLimit` and `RateLimit-Policy` fields. Apply limits per API key, user or IP, often with a token-bucket or sliding-window algorithm at the gateway, and expect clients to back off exponentially with jitter.
 
-7. **Q: What's the purpose of 3xx status codes in REST APIs?**
-   **A:** Indicate redirection is needed. Common uses: 301/308 for API versioning, 304 for conditional requests (caching), 302/307 for temporary redirects during maintenance.
+### Q: What's the purpose of 3xx status codes in REST APIs?
+**Answer:** 3xx codes tell the client it must take a further step, usually following the `Location` header, to complete the request. In APIs, `301` and `308` mark permanent moves, such as a renamed endpoint, and `302` and `307` mark temporary ones; `307` and `308` guarantee the method and body are kept, which matters because clients may turn a redirected POST into a GET after `301` or `302`. `303 See Other` points to a result resource, for example when an async job finishes, and `304 Not Modified` tells the client its cached copy is still valid.
 
-8. **Q: How do you indicate that a long-running operation has started?**
-   **A:** Use 202 Accepted to indicate the request was accepted for processing. Include a job ID and status URL where clients can check progress.
+### Q: How do you indicate that a long-running operation has started?
+**Answer:** Return `202 Accepted`, which means the request was accepted for processing but is not complete, together with a way to track it. The response typically includes a job or operation URL in `Location` or the body, such as `/jobs/abc123`, and optionally `Retry-After` to suggest a polling interval. The client polls `GET /jobs/abc123`; when the job finishes it reports success or failure and can point to the result, for example with `303 See Other`. Webhooks or server-sent events can replace polling. A 202 promises nothing about the outcome, so the job may still fail.
 
-9. **Q: What status code should you use for validation errors?**
-   **A:** Use 400 Bad Request for format/syntax validation errors. Use 422 Unprocessable Entity for business rule validation errors. Include detailed error information in the response body.
+### Q: What status code should you use for validation errors?
+**Answer:** Use `400 Bad Request` for requests that are malformed or fail basic validation, and many APIs use `422 Unprocessable Content` when the syntax is valid but values break semantic or business rules. An unsupported body format gets `415 Unsupported Media Type`, and a conflict with current state, such as a duplicate email, usually gets `409 Conflict`. Whatever you choose, return a machine-readable body that lists every failing field with a code and message, ideally in the Problem Details format (`application/problem+json`, RFC 9457), and never return `200 OK` with an error in the body.
 
-10. **Q: How should 5xx errors be handled in production APIs?**
-    **A:** Log detailed error information server-side but return generic error messages to clients for security. Include request IDs for tracing. Use 500 for unexpected errors, 503 for maintenance, 502/504 for gateway issues.
+### Q: How should 5xx errors be handled in production APIs?
+**Answer:** Return a generic, consistent error body with a request or trace ID, and keep details such as stack traces, SQL and internal hostnames in server logs only. Use the code that matches the failure: `500` for unexpected bugs, `502` or `504` when an upstream service fails or times out, and `503` with `Retry-After` for overload or maintenance. Monitor and alert on 5xx rates. Clients should retry only idempotent requests (or POSTs with idempotency keys), using exponential backoff with jitter, and circuit breakers help avoid piling load onto a failing service.
