@@ -34,15 +34,16 @@ HATEOAS enriches responses with links that tell clients what they can do next, r
 - No single standard format: HAL, JSON:API, Siren and others compete
 - Many public APIs rely on docs over hypermedia; HATEOAS shines for complex workflows and internal clients
 
-## Interview questions
-1. **Q: What problems does HATEOAS solve, and when is it overkill?**
-   **A:** It stops clients from hard-coding URLs and business rules. The server tells them which actions are valid right now, so URLs and workflows can change without breaking clients. It is overkill for simple CRUD APIs, or when clients are tightly coupled to a known backend and are coded against documentation anyway, which describes most public APIs.
+## 🎯 Interview Questions & Answers
 
-2. **Q: How do you version and document link relations?**
-   **A:** Use registered relation names where they exist (`self`, `next`, `prev`, `edit`, from the IANA link relations registry). Document custom relations, ideally as URIs or CURIEs that point to their documentation. Treat relation names as part of the contract: add new ones freely, but never rename or repurpose existing ones without a new version.
+### Q: What problems does HATEOAS solve, and when is it overkill?
+**Answer:** It stops clients from hard-coding URLs and business rules. The server tells them which actions are valid right now, so URLs and workflows can change without breaking clients. It is overkill for simple CRUD APIs, or when clients are tightly coupled to a known backend and are coded against documentation anyway, which describes most public APIs.
 
-3. **Q: Compare HATEOAS with out-of-band API documentation.**
-   **A:** With out-of-band documentation, clients build URLs and decide which actions are allowed from the docs, so server-side changes can break them. With HATEOAS, the response itself carries the available transitions, and the docs mainly describe relation names and media types. In practice most APIs combine the two: an OpenAPI spec for the shapes, plus a few links such as `self` and pagination.
+### Q: How do you version and document link relations?
+**Answer:** Use registered relation names where they exist (`self`, `next`, `prev`, `edit`, from the IANA link relations registry). Document custom relations, ideally as URIs or CURIEs that point to their documentation. Treat relation names as part of the contract: add new ones freely, but never rename or repurpose existing ones without a new version.
 
-4. **Q: How would you test presence and correctness of hypermedia links?**
-   **A:** Assert in API tests that the expected relations are present or absent for each resource state; for example, `cancel` exists while an order is `pending` and disappears once it is `shipped`. Follow each link and check that it returns the expected status and media type. Validate the response against the schema of the hypermedia format (HAL, JSON:API) in contract tests.
+### Q: Compare HATEOAS with out-of-band API documentation.
+**Answer:** With out-of-band documentation, clients build URLs and decide which actions are allowed from the docs, so server-side changes can break them. With HATEOAS, the response itself carries the available transitions, and the docs mainly describe relation names and media types. In practice most APIs combine the two: an OpenAPI spec for the shapes, plus a few links such as `self` and pagination.
+
+### Q: How would you test presence and correctness of hypermedia links?
+**Answer:** Assert in API tests that the expected relations are present or absent for each resource state; for example, `cancel` exists while an order is `pending` and disappears once it is `shipped`. Follow each link and check that it returns the expected status and media type. Validate the response against the schema of the hypermedia format (HAL, JSON:API) in contract tests.

@@ -52,7 +52,7 @@ Interview questions are formatted differently in each folder:
 | Folder | Summary line | Question format |
 |--------|--------------|-----------------|
 | `CN/` | `Brief:` line under the title | `1. **Q: ...**` with `   **A:** ...` on the next line (3-space indent), ending with a `## Related Topics` section |
-| `REST_API/` | Short paragraph | `1. **Q: ...**` with `   **A:** ...` on the next line |
+| `REST_API/` | Short paragraph | `### Q: ...` heading, answer or answer framework below (as in `System_Design/`) |
 | `DBMS/`, `OOPS/`, `OS_COA/` | Short paragraph | `### Q1: ...` heading, answer in the paragraph below |
 | `System_Design/` | Short paragraph | `### Q: ...` heading, answer or answer framework below |
 

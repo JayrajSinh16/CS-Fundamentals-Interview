@@ -126,8 +126,8 @@ def on_post_build(config):
         "",
         f"> {config['site_description'].strip()}",
         "",
-        "Each page explains one topic. Computer Networks, Operating Systems, DBMS, OOP and System Design pages "
-        "include interview questions with model answers.",
+        "Each page explains one topic, and topic pages end with interview questions and model answers. "
+        "Cheat sheets and question banks are lists for revision.",
         "",
     ]
     for folder in ORDER + [None]:

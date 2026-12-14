@@ -1313,34 +1313,34 @@ afterAll(async () => {
 });
 ```
 
-## Interview Questions
+## 🎯 Interview Questions & Answers
 
-1. **Q: What are the different types of API testing and when would you use each?**
-   **A:** Unit testing for individual components, integration testing for service interactions, contract testing for API agreements, end-to-end testing for complete workflows, performance testing for load/stress scenarios, and security testing for vulnerability assessment. Choose based on what aspect of the API you need to validate.
+### Q: What are the different types of API testing and when would you use each?
+**Answer:** The main types are unit, integration, contract, end-to-end, performance and security testing, and each answers a different question. Unit tests check handlers, validation and business logic in isolation and run on every change. Integration tests run the API against real dependencies such as a database to verify wiring and persistence. Contract tests, with Pact or OpenAPI validation, confirm that providers and consumers agree on request and response shapes, which matters most between independently deployed services. End-to-end tests cover a few critical user journeys across the whole system. Performance tests (load, stress, spike, soak) and security tests run before releases or on a schedule.
 
-2. **Q: How do you test authentication and authorization in REST APIs?**
-   **A:** Test missing/invalid tokens (401), expired tokens (401), insufficient permissions (403), role-based access control, token lifecycle, session management, and security boundaries between users/resources. Use test users with different roles and validate access controls.
+### Q: How do you test authentication and authorization in REST APIs?
+**Answer:** Test the allowed path and every way access should be denied, using test users with different roles and tenants. For authentication, check that missing, malformed, expired, wrongly signed and revoked tokens get `401` with a `WWW-Authenticate` header. For authorization, check that authenticated users without permission get `403`, or `404` if you hide existence, on admin endpoints and on individual objects, for example user A requesting user B's order by changing the ID (broken object-level authorization, the top OWASP API risk). Also verify that users can't change protected fields such as `role` through updates, and that logout or token revocation takes effect.
 
-3. **Q: What strategies help ensure API contract compatibility during testing?**
-   **A:** Use contract testing frameworks (Pact), OpenAPI schema validation, version compatibility tests, backward compatibility checks, consumer-driven contracts, and automated contract verification in CI/CD pipelines.
+### Q: What strategies help ensure API contract compatibility during testing?
+**Answer:** Make the contract executable and check it automatically on both the provider and consumer sides. Validate real requests and responses against the OpenAPI schema in tests, so wrong types, undocumented fields or unexpected status codes fail the build. Use consumer-driven contract testing with Pact: each consumer records the interactions it depends on, and the provider's CI verifies those contracts; the Pact Broker's `can-i-deploy` check blocks incompatible releases. Diff the spec against the last released version to catch breaking changes such as removed fields or new required parameters, and keep test suites for older versions running while those versions are supported.
 
-4. **Q: How do you implement effective performance testing for APIs?**
-   **A:** Use load testing tools (K6, Artillery), test different load patterns (sustained, spike, soak), monitor response times and error rates, test with realistic data volumes, validate rate limiting, and establish performance baselines with SLA thresholds.
+### Q: How do you implement effective performance testing for APIs?
+**Answer:** Start from explicit goals, such as a target request rate and p95 or p99 latency thresholds, then run realistic scenarios that fail when a threshold is missed. Use tools such as k6, Gatling, JMeter or Artillery with a traffic mix, authentication and data volume that resemble production. Run several load shapes: steady load to confirm capacity, stress to find the breaking point, spikes for sudden bursts and soak tests to expose leaks over hours. Test in a production-like environment, watch server-side metrics such as CPU, database load and pool usage alongside client latency, and compare runs against a baseline to catch regressions.
 
-5. **Q: What are the best practices for test data management in API testing?**
-   **A:** Use test data factories for consistent data creation, implement database cleanup between tests, use separate test databases, create minimal seed data, avoid hard-coded test data, and implement data isolation between test scenarios.
+### Q: What are the best practices for test data management in API testing?
+**Answer:** Each test should create the data it needs instead of depending on data left by other tests. Use factories or builders with sensible defaults and overrides, keep seed data minimal, and generate unique values such as emails and IDs so tests can run in parallel. Isolate tests with transactions that roll back, per-test cleanup, or a separate database or schema per worker, and run dependencies in disposable containers, for example with Testcontainers. Never copy real production personal data into tests; generate synthetic data or mask it. Keep fixtures for complex scenarios in version control so they evolve with the schema.
 
-6. **Q: How do you test error handling and edge cases in APIs?**
-   **A:** Test all error status codes, validate error response formats, test boundary conditions, simulate external service failures, test malformed requests, verify timeout handling, and test error propagation through system layers.
+### Q: How do you test error handling and edge cases in APIs?
+**Answer:** Send invalid, boundary and unexpected inputs systematically, and assert both the status code and the error body. Cover malformed JSON, a wrong `Content-Type` (`415`), missing or mistyped fields (`400` or `422`), boundary values such as empty strings, maximum lengths and zero or negative numbers, oversized payloads (`413`), unknown resources (`404`), conflicts (`409`) and unsupported methods (`405`). Simulate dependency failures such as timeouts, `5xx` responses and dropped connections with mocks or fault injection, and check that the API answers with a sensible `502`, `503` or `504` without leaking stack traces. Every error should follow one schema, such as RFC 9457 Problem Details.
 
-7. **Q: What security testing approaches are essential for REST APIs?**
-   **A:** Test authentication bypass, authorization flaws, input validation (XSS, SQL injection), rate limiting effectiveness, data exposure, HTTPS enforcement, CORS configuration, and implement OWASP API Security testing guidelines.
+### Q: What security testing approaches are essential for REST APIs?
+**Answer:** Cover the OWASP API Security Top 10, combining automated scanning with targeted tests of your own authorization logic. Essential checks include broken object-level and property-level authorization (changing IDs, sending forbidden fields), authentication flaws such as unchecked expiry or weak tokens, injection (SQL, NoSQL, command), missing rate and resource limits, SSRF through URL parameters, excessive data in responses, and misconfiguration such as permissive CORS, verbose errors or missing TLS. Run DAST tools such as OWASP ZAP or Burp Suite in CI, static analysis and dependency scanning in the build, and periodic manual penetration tests for business-logic flaws.
 
-8. **Q: How do you integrate API testing into CI/CD pipelines effectively?**
-   **A:** Separate test types by execution time (unit → integration → e2e), use test containers for dependencies, implement parallel test execution, generate test reports, fail builds on test failures, and use different test suites for different pipeline stages.
+### Q: How do you integrate API testing into CI/CD pipelines effectively?
+**Answer:** Order test suites by speed and scope, so fast feedback comes first and slower suites gate later stages. Run unit and contract tests on every commit, integration tests with containerized dependencies such as databases and queues on every pull request, and end-to-end, performance and security tests against a deployed staging environment before release. Fail the build on test failures and threshold breaches, run suites in parallel, publish reports and coverage, and quarantine flaky tests rather than ignoring failures. After deployment, run smoke tests and synthetic monitors against production, and use checks such as Pact's `can-i-deploy` to block incompatible releases.
 
-9. **Q: What approaches help test APIs with external dependencies?**
-   **A:** Use mocking/stubbing for external services, implement contract testing with providers, create test doubles, use service virtualization, test circuit breaker patterns, and validate fallback behaviors when dependencies fail.
+### Q: What approaches help test APIs with external dependencies?
+**Answer:** Replace external dependencies with controllable test doubles for most tests, and check against the real service in a smaller set. HTTP mocking tools such as nock, WireMock or MSW, or service virtualization, can return success, error, slow and malformed responses on demand, so you can test retries, timeouts, circuit breakers and fallbacks. Contract tests or the provider's sandbox confirm that the mocks match reality, and recording real responses for replay helps when no sandbox exists. Run the few tests against real sandboxes on a schedule rather than on every commit, since they can be slow, rate-limited or flaky.
 
-10. **Q: How do you measure and improve API test coverage?**
-    **A:** Track code coverage, endpoint coverage, error path coverage, use coverage tools (Istanbul, NYC), analyze untested scenarios, implement coverage gates in CI/CD, focus on critical business paths, and balance coverage with test maintainability.
+### Q: How do you measure and improve API test coverage?
+**Answer:** Measure coverage from several angles: code coverage, endpoint and operation coverage against the OpenAPI spec, and coverage of status codes and error paths. Code coverage tools such as Istanbul (nyc), JaCoCo or coverage.py show untested branches, while comparing tested operations, parameters and response codes with the spec reveals API surface no test touches. Prioritize gaps in critical business flows, authorization checks and error handling over chasing a percentage, since high line coverage doesn't prove the assertions are good. Add coverage gates in CI to prevent regressions, and occasionally run mutation testing to check that tests actually catch bugs.
