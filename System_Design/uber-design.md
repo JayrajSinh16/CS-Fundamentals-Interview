@@ -394,7 +394,7 @@ CREATE TABLE trips (
 
 -- Real-time location tracking
 CREATE TABLE location_updates (
-    update_id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    update_id BIGINT NOT NULL AUTO_INCREMENT,
     driver_id BIGINT NOT NULL,
     trip_id BIGINT,
     latitude DECIMAL(10, 8) NOT NULL,
@@ -402,17 +402,21 @@ CREATE TABLE location_updates (
     heading DECIMAL(5, 2), -- degrees
     speed DECIMAL(5, 2), -- km/h
     accuracy DECIMAL(6, 2), -- meters
-    timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (driver_id) REFERENCES drivers(driver_id),
-    FOREIGN KEY (trip_id) REFERENCES trips(trip_id),
+    timestamp TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    -- Every unique key of a partitioned table must include the partitioning column
+    PRIMARY KEY (update_id, timestamp),
+    -- MySQL does not allow foreign keys on partitioned tables, so the application
+    -- checks driver_id and trip_id instead
     INDEX idx_driver_location (driver_id, timestamp DESC),
     INDEX idx_trip_location (trip_id, timestamp),
     INDEX idx_location (latitude, longitude),
     INDEX idx_timestamp (timestamp DESC)
 ) PARTITION BY RANGE (UNIX_TIMESTAMP(timestamp)) (
-    PARTITION p_current VALUES LESS THAN (UNIX_TIMESTAMP(DATE_ADD(NOW(), INTERVAL 1 DAY))),
-    PARTITION p_yesterday VALUES LESS THAN (UNIX_TIMESTAMP(NOW())),
-    PARTITION p_older VALUES LESS THAN MAXVALUE
+    -- Bounds must be constants in increasing order (NOW() is not allowed);
+    -- a scheduled job adds the next day's partition and drops expired ones
+    PARTITION p20250101 VALUES LESS THAN (UNIX_TIMESTAMP('2025-01-02 00:00:00')),
+    PARTITION p20250102 VALUES LESS THAN (UNIX_TIMESTAMP('2025-01-03 00:00:00')),
+    PARTITION p_future VALUES LESS THAN MAXVALUE
 );
 ```
 
@@ -808,11 +812,11 @@ class UberLocationService:
         """
         Find nearby drivers using Redis geospatial index
         """
-        # Query Redis geo index
-        nearby_drivers = self.redis_client.georadius(
+        # Query Redis geo index (GEOSEARCH replaces GEORADIUS, deprecated since Redis 6.2)
+        nearby_drivers = self.redis_client.geosearch(
             "drivers_geo_index",
-            longitude, latitude,
-            radius_km, unit='km',
+            longitude=longitude, latitude=latitude,
+            radius=radius_km, unit='km',
             withdist=True, withcoord=True,
             sort='ASC', count=limit
         )

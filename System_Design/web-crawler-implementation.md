@@ -9,8 +9,10 @@ This document contains the advanced components, performance optimizations, and c
 @Service
 public class HttpClientService {
     
+    private static final int MAX_CONTENT_BYTES = 10 * 1024 * 1024; // 10MB
+    
     private final WebClient webClient;
-    private final CircuitBreaker circuitBreaker;
+    private final CircuitBreakerRegistry circuitBreakerRegistry;
     private final MeterRegistry meterRegistry;
     
     @Autowired
@@ -19,15 +21,18 @@ public class HttpClientService {
                            MeterRegistry meterRegistry) {
         
         this.webClient = webClientBuilder
-            .codecs(configurer -> configurer.defaultCodecs().maxInMemorySize(10 * 1024 * 1024)) // 10MB
+            .codecs(configurer -> configurer.defaultCodecs().maxInMemorySize(MAX_CONTENT_BYTES))
             .build();
             
-        this.circuitBreaker = circuitBreakerRegistry.circuitBreaker("http-client");
+        this.circuitBreakerRegistry = circuitBreakerRegistry;
         this.meterRegistry = meterRegistry;
     }
     
     public CrawlResult fetchPage(String url) {
         Timer.Sample sample = Timer.start(meterRegistry);
+        // One breaker per domain (the registry creates it on first use), so failures
+        // on one site do not block fetches from every other site
+        CircuitBreaker circuitBreaker = circuitBreakerRegistry.circuitBreaker("http-client-" + getDomain(url));
         
         try {
             return circuitBreaker.executeSupplier(() -> {
@@ -68,26 +73,29 @@ public class HttpClientService {
                 .onStatus(HttpStatus::is5xxServerError, clientResponse -> {
                     return Mono.error(new CrawlException("Server error: " + clientResponse.statusCode()));
                 })
-                .toEntity(String.class)
+                .toEntity(byte[].class) // raw bytes: binary types such as PDF must not be decoded as text
                 .timeout(Duration.ofSeconds(30))
                 .retryWhen(Retry.backoff(3, Duration.ofSeconds(1))
-                    .filter(throwable -> !(throwable instanceof CrawlException)))
+                    .filter(throwable -> !(throwable instanceof CrawlException) && !isTooLarge(throwable)))
                 .map(responseEntity -> {
-                    String content = responseEntity.getBody();
+                    byte[] body = responseEntity.getBody();
                     String contentType = getContentType(responseEntity.getHeaders());
                     
-                    // Validate content size
-                    if (content != null && content.length() > 50 * 1024 * 1024) { // 50MB limit
-                        return CrawlResult.failure("Content too large");
-                    }
-                    
-                    return CrawlResult.success(content, contentType);
+                    return CrawlResult.success(body, contentType);
                 })
+                // The codec stops reading at MAX_CONTENT_BYTES instead of buffering the whole body
+                .onErrorResume(HttpClientService::isTooLarge,
+                    e -> Mono.just(CrawlResult.failure("Content too large")))
                 .block();
                 
         } catch (Exception e) {
             return CrawlResult.failure("Error fetching page: " + e.getMessage());
         }
+    }
+    
+    private static boolean isTooLarge(Throwable e) {
+        // WebClient may wrap the codec's DataBufferLimitException in a WebClientResponseException
+        return e instanceof DataBufferLimitException || e.getCause() instanceof DataBufferLimitException;
     }
     
     private boolean isValidUrl(String url) {
@@ -119,19 +127,19 @@ public class HttpClientService {
 
 class CrawlResult {
     private final boolean successful;
-    private final String content;
+    private final byte[] body;
     private final String contentType;
     private final String errorMessage;
     
-    private CrawlResult(boolean successful, String content, String contentType, String errorMessage) {
+    private CrawlResult(boolean successful, byte[] body, String contentType, String errorMessage) {
         this.successful = successful;
-        this.content = content;
+        this.body = body;
         this.contentType = contentType;
         this.errorMessage = errorMessage;
     }
     
-    public static CrawlResult success(String content, String contentType) {
-        return new CrawlResult(true, content, contentType, null);
+    public static CrawlResult success(byte[] body, String contentType) {
+        return new CrawlResult(true, body, contentType, null);
     }
     
     public static CrawlResult failure(String errorMessage) {
@@ -140,8 +148,25 @@ class CrawlResult {
     
     // Getters
     public boolean isSuccessful() { return successful; }
-    public String getContent() { return content; }
+    public byte[] getBody() { return body; }
     public String getContentType() { return contentType; }
+    
+    // Text view of the body, decoded with the charset from Content-Type (UTF-8 if none)
+    public String getContent() {
+        if (body == null) {
+            return null;
+        }
+        Charset charset = StandardCharsets.UTF_8;
+        try {
+            MediaType mediaType = MediaType.parseMediaType(contentType);
+            if (mediaType.getCharset() != null) {
+                charset = mediaType.getCharset();
+            }
+        } catch (Exception e) {
+            // Missing or malformed Content-Type: keep UTF-8
+        }
+        return new String(body, charset);
+    }
     public String getErrorMessage() { return errorMessage; }
 }
 ```
@@ -162,14 +187,15 @@ public class ParserService {
     @Autowired
     private MetadataExtractor metadataExtractor;
     
-    public ParsedContent parseContent(String url, String content, String contentType) {
+    public ParsedContent parseContent(String url, CrawlResult result) {
+        String contentType = result.getContentType();
         try {
             if (isHtmlContent(contentType)) {
-                return parseHtmlContent(url, content);
+                return parseHtmlContent(url, result.getContent());
             } else if (isPdfContent(contentType)) {
-                return parsePdfContent(url, content);
+                return parsePdfContent(url, result.getBody()); // binary: parse the raw bytes
             } else if (isTextContent(contentType)) {
-                return parseTextContent(url, content);
+                return parseTextContent(url, result.getContent());
             } else {
                 return ParsedContent.empty(url);
             }
@@ -197,10 +223,10 @@ public class ParserService {
         return new ParsedContent(baseUrl, textContent, extractedUrls, metadata);
     }
     
-    private ParsedContent parsePdfContent(String url, String content) {
+    private ParsedContent parsePdfContent(String url, byte[] pdfBytes) {
         // Implement PDF parsing using Apache PDFBox
         try {
-            PDDocument document = PDDocument.load(content.getBytes());
+            PDDocument document = PDDocument.load(pdfBytes);
             PDFTextStripper stripper = new PDFTextStripper();
             String textContent = stripper.getText(document);
             
@@ -263,7 +289,8 @@ class LinkExtractor {
         Elements linkElements = document.select("a[href]");
         
         for (Element link : linkElements) {
-            String href = link.attr("abs:href");
+            // "page#section" is the same page as "page": drop the fragment, keep the link
+            String href = stripFragment(link.attr("abs:href"));
             
             if (isValidLink(href, baseUrl)) {
                 links.add(href);
@@ -273,6 +300,11 @@ class LinkExtractor {
         return links.stream()
                    .distinct()
                    .collect(Collectors.toList());
+    }
+    
+    private String stripFragment(String href) {
+        int hashIndex = href.indexOf('#');
+        return hashIndex >= 0 ? href.substring(0, hashIndex) : href;
     }
     
     private boolean isValidLink(String url, String baseUrl) {
@@ -299,9 +331,8 @@ class LinkExtractor {
                 }
             }
             
-            // Avoid fragments and some query parameters
-            if (uri.getFragment() != null || 
-                (uri.getQuery() != null && uri.getQuery().contains("print="))) {
+            // Avoid some query parameters
+            if (uri.getQuery() != null && uri.getQuery().contains("print=")) {
                 return false;
             }
             
@@ -704,49 +735,37 @@ class Content {
 public class CrawlerMetrics {
     
     private final MeterRegistry meterRegistry;
-    private final Counter urlsProcessed;
-    private final Counter urlsSuccessful;
-    private final Counter urlsFailed;
-    private final Timer crawlDuration;
-    private final Gauge activeWorkers;
-    private final Gauge queueSize;
     
     public CrawlerMetrics(MeterRegistry meterRegistry) {
         this.meterRegistry = meterRegistry;
         
-        this.urlsProcessed = Counter.builder("crawler.urls.processed")
-            .description("Total URLs processed")
-            .register(meterRegistry);
-            
-        this.urlsSuccessful = Counter.builder("crawler.urls.successful")
-            .description("Successfully crawled URLs")
-            .register(meterRegistry);
-            
-        this.urlsFailed = Counter.builder("crawler.urls.failed")
-            .description("Failed URL crawls")
-            .register(meterRegistry);
-            
-        this.crawlDuration = Timer.builder("crawler.crawl.duration")
-            .description("Time taken to crawl a URL")
-            .register(meterRegistry);
-            
-        this.activeWorkers = Gauge.builder("crawler.workers.active")
+        // Gauge.builder takes the object to watch and the function that reads its value
+        Gauge.builder("crawler.workers.active", this, CrawlerMetrics::getActiveWorkerCount)
             .description("Number of active crawler workers")
-            .register(meterRegistry, this, CrawlerMetrics::getActiveWorkerCount);
+            .register(meterRegistry);
             
-        this.queueSize = Gauge.builder("crawler.queue.size")
+        Gauge.builder("crawler.queue.size", this, CrawlerMetrics::getQueueSize)
             .description("Number of URLs in queue")
-            .register(meterRegistry, this, CrawlerMetrics::getQueueSize);
+            .register(meterRegistry);
     }
     
     public void recordUrlProcessed(String domain, boolean successful) {
-        urlsProcessed.increment(Tags.of("domain", domain));
+        domainCounter("crawler.urls.processed", "Total URLs processed", domain).increment();
         
         if (successful) {
-            urlsSuccessful.increment(Tags.of("domain", domain));
+            domainCounter("crawler.urls.successful", "Successfully crawled URLs", domain).increment();
         } else {
-            urlsFailed.increment(Tags.of("domain", domain));
+            domainCounter("crawler.urls.failed", "Failed URL crawls", domain).increment();
         }
+    }
+    
+    private Counter domainCounter(String name, String description, String domain) {
+        // Tags are fixed when a meter is registered; the registry returns the
+        // existing counter for a name and tag set that it has already seen
+        return Counter.builder(name)
+            .description(description)
+            .tag("domain", domain)
+            .register(meterRegistry);
     }
     
     public Timer.Sample startCrawlTimer() {
@@ -754,7 +773,10 @@ public class CrawlerMetrics {
     }
     
     public void recordCrawlDuration(Timer.Sample sample, String domain) {
-        sample.stop(crawlDuration.tag("domain", domain));
+        sample.stop(Timer.builder("crawler.crawl.duration")
+            .description("Time taken to crawl a URL")
+            .tag("domain", domain)
+            .register(meterRegistry));
     }
     
     private double getActiveWorkerCount() {
@@ -824,7 +846,7 @@ crawler:
     max-concurrent-per-domain: 2
   storage:
     blob-storage-path: /data/crawler/content
-    max-content-size: 52428800  # 50MB
+    max-content-size: 10485760  # 10MB, same limit as HttpClientService
   circuit-breaker:
     failure-rate-threshold: 50
     wait-duration-in-open-state: 30s
@@ -847,7 +869,8 @@ management:
 ### Docker Configuration
 ```dockerfile
 # Dockerfile
-FROM openjdk:17-jdk-slim
+# The openjdk images are deprecated; Eclipse Temurin is a maintained OpenJDK build
+FROM eclipse-temurin:17-jre
 
 WORKDIR /app
 

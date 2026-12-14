@@ -469,7 +469,7 @@ class ServiceDiscoveryServer:
         
         instances = self.registry.discover_services(service_name, healthy_only, tags)
         
-        # Format response (Consul-compatible)
+        # Format response (Consul-style field names; not a drop-in Consul API)
         result = []
         for instance in instances:
             result.append({
@@ -953,6 +953,6 @@ if __name__ == "__main__":
 - **Health Checking**: Continuous health monitoring with configurable thresholds
 - **Service Discovery**: Find services by name with filtering capabilities
 - **Load Balancing**: Integrated load balancing with multiple algorithms
-- **Consul Compatible**: HTTP API compatible with HashiCorp Consul
+- **Consul-Style API**: Endpoint paths and field names modeled on HashiCorp Consul (simplified, not a drop-in replacement)
 
 **Related:** See [API Composition](api-composition.md) for service aggregation and [Circuit Breaker](circuit-breaker.md) for failure handling.

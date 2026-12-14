@@ -105,6 +105,7 @@ from abc import ABC, abstractmethod
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa, padding as asym_padding
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
 from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
 from cryptography.hazmat.primitives.padding import PKCS7
@@ -310,16 +311,10 @@ class CryptoEngine:
         return plaintext
     
     def _encrypt_chacha20_poly1305(self, data: bytes, key: bytes) -> EncryptedData:
-        """Encrypt using ChaCha20-Poly1305"""
-        nonce = os.urandom(12)  # 96-bit nonce
+        """Encrypt using ChaCha20-Poly1305 AEAD (ciphertext ends with a 16-byte tag)"""
+        nonce = os.urandom(12)  # 96-bit nonce; never reuse a nonce with the same key
         
-        cipher = Cipher(
-            algorithms.ChaCha20(key, nonce),
-            mode=None
-        )
-        
-        encryptor = cipher.encryptor()
-        ciphertext = encryptor.update(data) + encryptor.finalize()
+        ciphertext = ChaCha20Poly1305(key).encrypt(nonce, data, None)
         
         return EncryptedData(
             data=ciphertext,
@@ -329,14 +324,8 @@ class CryptoEngine:
         )
     
     def _decrypt_chacha20_poly1305(self, encrypted_data: EncryptedData, key: bytes) -> bytes:
-        """Decrypt using ChaCha20-Poly1305"""
-        cipher = Cipher(
-            algorithms.ChaCha20(key, encrypted_data.iv),
-            mode=None
-        )
-        
-        decryptor = cipher.decryptor()
-        plaintext = decryptor.update(encrypted_data.data) + decryptor.finalize()
+        """Decrypt using ChaCha20-Poly1305; raises InvalidTag if the data was modified"""
+        plaintext = ChaCha20Poly1305(key).decrypt(encrypted_data.iv, encrypted_data.data, None)
         
         return plaintext
     
@@ -415,11 +404,10 @@ class CryptoEngine:
                 algorithm=hashes.SHA256(),
                 length=32,  # 256 bits
                 salt=salt,
-                iterations=100000
+                iterations=600_000  # OWASP minimum for PBKDF2-HMAC-SHA256
             )
         elif algorithm == "scrypt":
             kdf = Scrypt(
-                algorithm=hashes.SHA256(),
                 length=32,
                 salt=salt,
                 n=2**14,  # CPU cost factor
@@ -565,21 +553,22 @@ class KeyManager:
             new_key_id = self.generate_key(
                 algorithm=old_key.algorithm,
                 key_type=old_key.key_type,
-                metadata=old_key.metadata
+                metadata=dict(old_key.metadata)
             )
             
-            # Mark old key as expired
-            old_key.expires_at = time.time()
+            # Retire the old key for new encryptions but keep it, so data already
+            # encrypted with it can still be decrypted (re-encrypt, then delete it)
+            old_key.metadata['retired'] = True
+            old_key.metadata['replaced_by'] = new_key_id
             
             return new_key_id
     
     def delete_key(self, key_id: str):
-        """Securely delete encryption key"""
+        """Remove an encryption key from the key store"""
         with self._lock:
             if key_id in self.keys:
-                # Overwrite key data before deletion
-                key = self.keys[key_id]
-                key.key_data = os.urandom(len(key.key_data))
+                # Python bytes are immutable, so the old key material cannot be wiped
+                # from memory here; real key destruction belongs in a KMS or HSM
                 del self.keys[key_id]
     
     def list_keys(self, include_expired: bool = False) -> List[str]:
@@ -608,7 +597,7 @@ class KeyManager:
                     for key_id, key in self.keys.items():
                         # Check if key needs rotation
                         age = current_time - key.created_at
-                        if age > self.rotation_interval:
+                        if age > self.rotation_interval and not key.metadata.get('retired'):
                             keys_to_rotate.append(key_id)
                     
                     # Rotate old keys
@@ -836,11 +825,11 @@ class SecureFileStorage:
         return output_path
     
     def delete_file(self, file_id: str):
-        """Securely delete encrypted file"""
+        """Delete encrypted file and crypto-shred its key"""
         # Get file metadata
         conn = sqlite3.connect(self.db_path)
         cursor = conn.execute("""
-            SELECT encrypted_path FROM file_metadata WHERE file_id = ?
+            SELECT encrypted_path, key_id FROM file_metadata WHERE file_id = ?
         """, (file_id,))
         
         row = cursor.fetchone()
@@ -848,22 +837,20 @@ class SecureFileStorage:
             conn.close()
             raise ValueError(f"File {file_id} not found")
         
-        encrypted_path = row[0]
+        encrypted_path, key_id = row
         
         # Delete metadata
         conn.execute("DELETE FROM file_metadata WHERE file_id = ?", (file_id,))
         conn.commit()
         conn.close()
         
-        # Securely delete encrypted file
+        # Crypto-shredding: each file has its own key, so destroying the key leaves
+        # any remaining copies of the ciphertext (backups, old SSD blocks) unreadable
+        self.encryption_service.key_manager.delete_key(key_id)
+        
+        # Overwriting in place does not reliably erase data on SSDs or on journaling
+        # and copy-on-write filesystems, so the key deletion above is what counts
         if os.path.exists(encrypted_path):
-            # Overwrite file before deletion
-            file_size = os.path.getsize(encrypted_path)
-            with open(encrypted_path, 'r+b') as f:
-                f.write(os.urandom(file_size))
-                f.flush()
-                os.fsync(f.fileno())
-            
             os.remove(encrypted_path)
     
     def list_files(self) -> List[Dict[str, Any]]:
@@ -1218,15 +1205,14 @@ async def demo_encryption_system():
     
     security_features = [
         "✅ AES-256-GCM authenticated encryption",
-        "✅ ChaCha20-Poly1305 stream cipher",
+        "✅ ChaCha20-Poly1305 authenticated encryption",
         "✅ RSA-4096 asymmetric encryption",
         "✅ PBKDF2/Scrypt password derivation",
         "✅ HMAC-SHA256 message authentication",
         "✅ Automatic key rotation",
         "✅ Secure key storage",
         "✅ File-level encryption",
-        "✅ End-to-end encrypted channels",
-        "✅ Perfect forward secrecy",
+        "✅ Encrypted channels (service-held keys, not end-to-end)",
         "✅ Cryptographic integrity checking"
     ]
     
@@ -1240,9 +1226,9 @@ async def demo_encryption_system():
     print(f"├── Asymmetric algorithms: RSA-2048, RSA-4096")
     print(f"├── Key derivation: PBKDF2, Scrypt")
     print(f"├── Authentication: HMAC-SHA256, AEAD modes")
-    print(f"├── Key management: Generation, rotation, secure deletion")
+    print(f"├── Key management: Generation, rotation, crypto-shredding")
     print(f"├── File encryption: Transparent storage encryption")
-    print(f"└── Communication: End-to-end encrypted channels")
+    print(f"└── Communication: Encrypted channels with service-held keys")
 
 if __name__ == "__main__":
     asyncio.run(demo_encryption_system())
@@ -1278,7 +1264,7 @@ if __name__ == "__main__":
 - **Multi-Algorithm Support**: AES-256-GCM, ChaCha20-Poly1305, RSA, and Fernet encryption
 - **Comprehensive Key Management**: Generation, rotation, secure storage, and lifecycle management
 - **Data at Rest**: Encrypted file storage with integrity checking
-- **Data in Transit**: Secure communication channels with end-to-end encryption
+- **Data in Transit**: Encrypted message channels with per-channel keys and HMAC integrity checks (the service holds the keys, so this is not end-to-end encryption)
 - **Password-Based Encryption**: PBKDF2 and Scrypt key derivation functions
 - **Authenticated Encryption**: AEAD modes and HMAC for integrity verification
 

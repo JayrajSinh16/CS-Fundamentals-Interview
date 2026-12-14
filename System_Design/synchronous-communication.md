@@ -96,6 +96,7 @@ class HTTPStatus(Enum):
     UNAUTHORIZED = 401
     FORBIDDEN = 403
     NOT_FOUND = 404
+    METHOD_NOT_ALLOWED = 405
     CONFLICT = 409
     INTERNAL_ERROR = 500
 
@@ -120,6 +121,9 @@ class HTTPResponse:
     body: Any
     execution_time_ms: float = 0
 
+class NotFoundError(Exception):
+    """Raised by handlers when the requested resource doesn't exist (maps to 404)"""
+
 class RESTResource:
     """Base class for REST resources"""
     
@@ -138,8 +142,9 @@ class RESTResource:
         try:
             if request.method not in self.handlers:
                 return HTTPResponse(
-                    status=HTTPStatus.NOT_FOUND,
-                    headers={"Content-Type": "application/json"},
+                    status=HTTPStatus.METHOD_NOT_ALLOWED,
+                    headers={"Content-Type": "application/json",
+                             "Allow": ", ".join(m.value for m in self.handlers)},
                     body={"error": f"Method {request.method.value} not allowed"},
                     execution_time_ms=(time.time() - start_time) * 1000
                 )
@@ -147,13 +152,23 @@ class RESTResource:
             handler = self.handlers[request.method]
             response_body = await handler(request)
             
+            # POST creates a resource in this API, so it returns 201 Created
+            success_status = HTTPStatus.CREATED if request.method == HTTPMethod.POST else HTTPStatus.OK
+            
             return HTTPResponse(
-                status=HTTPStatus.OK,
+                status=success_status,
                 headers={"Content-Type": "application/json"},
                 body=response_body,
                 execution_time_ms=(time.time() - start_time) * 1000
             )
             
+        except NotFoundError as e:
+            return HTTPResponse(
+                status=HTTPStatus.NOT_FOUND,
+                headers={"Content-Type": "application/json"},
+                body={"error": str(e)},
+                execution_time_ms=(time.time() - start_time) * 1000
+            )
         except ValueError as e:
             return HTTPResponse(
                 status=HTTPStatus.BAD_REQUEST,
@@ -362,15 +377,15 @@ class UserResource(RESTResource):
         elif len(path_parts) == 2:  # GET /users/{id}
             try:
                 user_id = int(path_parts[1])
-                user = self.user_service.get_user(user_id)
-                
-                if not user:
-                    raise ValueError(f"User {user_id} not found")
-                
-                return user.to_dict()
-                
-            except ValueError as e:
-                raise ValueError(f"Invalid user ID: {e}")
+            except ValueError:
+                raise ValueError("Invalid user ID")  # 400
+            
+            user = self.user_service.get_user(user_id)
+            
+            if not user:
+                raise NotFoundError(f"User {user_id} not found")  # 404
+            
+            return user.to_dict()
     
     async def create_user(self, request: HTTPRequest) -> Dict[str, Any]:
         """Handle POST /users"""
@@ -409,7 +424,7 @@ class UserResource(RESTResource):
         user = self.user_service.update_user(user_id, **request.body)
         
         if not user:
-            raise ValueError(f"User {user_id} not found")
+            raise NotFoundError(f"User {user_id} not found")
         
         return {
             'message': 'User updated successfully',
@@ -432,7 +447,7 @@ class UserResource(RESTResource):
         success = self.user_service.delete_user(user_id)
         
         if not success:
-            raise ValueError(f"User {user_id} not found")
+            raise NotFoundError(f"User {user_id} not found")
         
         return {'message': 'User deleted successfully'}
 ```

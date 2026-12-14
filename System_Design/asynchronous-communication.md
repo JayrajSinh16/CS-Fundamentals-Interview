@@ -359,8 +359,9 @@ class EventBus:
         
         self.metrics['events_published'] += 1
         
-        # Handle with specific handlers
-        handlers = self.handlers.get(event.event_type, [])
+        # Handle with specific handlers (copy the list so extend() below
+        # doesn't append the global handlers to the stored subscriptions)
+        handlers = list(self.handlers.get(event.event_type, []))
         
         # Handle with global handlers
         handlers.extend(self.global_handlers)

@@ -594,9 +594,9 @@ class QueryPlanner:
             if order_by:
                 base_query += f" ORDER BY {order_by}"
             if limit:
-                # Get more records from each shard for proper global ordering
-                shard_limit = limit * len(self.sharding_strategy.get_all_shards())
-                base_query += f" LIMIT {shard_limit}"
+                # Each shard returns its own top `limit` rows; the global top
+                # `limit` is always among them, so no shard needs to send more
+                base_query += f" LIMIT {limit}"
             
             for shard in self.sharding_strategy.get_all_shards():
                 shard_queries.append(ShardQuery(shard.shard_id, base_query))

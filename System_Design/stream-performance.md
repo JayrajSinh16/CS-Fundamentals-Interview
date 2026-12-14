@@ -983,7 +983,7 @@ async def demo_stream_performance():
         ("Auto-scaling", "Automatic horizontal scaling based on performance metrics"),
         ("Bottleneck Detection", "Intelligent identification of performance bottlenecks"),
         ("Dynamic Optimization", "Automatic tuning of batch sizes, parallelism, and caching"),
-        ("Predictive Scaling", "Proactive scaling based on trend analysis"),
+        ("Scaling Cooldown", "Waits between scaling actions to avoid thrashing"),
         ("Resource Optimization", "CPU, memory, I/O, and network optimization strategies"),
         ("Performance Analytics", "Historical analysis and optimization recommendations"),
         ("Adaptive Configuration", "Self-tuning parameters based on workload characteristics")
@@ -1035,7 +1035,7 @@ if __name__ == "__main__":
 
 **Key Features:**
 - **Real-time Performance Monitoring**: Continuous collection of throughput, latency, resource utilization, and error metrics
-- **Intelligent Auto-scaling**: Automatic horizontal scaling based on CPU, memory, and latency thresholds with predictive capabilities
+- **Threshold Auto-scaling**: Horizontal scale-up and scale-down decisions from CPU and p95 latency thresholds with a cooldown period (scaling is simulated, and there is no predictive model)
 - **Bottleneck Detection**: Automated identification of CPU, memory, I/O, network, and serialization bottlenecks
 - **Dynamic Optimization**: Self-tuning batch sizes, parallelism levels, caching, and compression based on workload
 - **Performance Analytics**: Historical analysis, trend detection, and optimization recommendations

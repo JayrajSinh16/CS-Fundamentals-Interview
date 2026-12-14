@@ -281,7 +281,10 @@ class DatabaseFederationRouter:
         coll = connection[collection]
         
         if operation.upper() == 'SELECT':
-            cursor = coll.find(conditions or {})
+            mongo_ops = {'=': '$eq', '!=': '$ne', '<': '$lt', '<=': '$lte', '>': '$gt', '>=': '$gte'}
+            mongo_filter = {k: {mongo_ops[v[0]]: v[1]} if isinstance(v, tuple) else v
+                            for k, v in (conditions or {}).items()}
+            cursor = coll.find(mongo_filter)
             
             # Apply additional options
             if 'limit' in kwargs:
@@ -318,7 +321,10 @@ class DatabaseFederationRouter:
         if conditions:
             where_parts = []
             for key, value in conditions.items():
-                where_parts.append(f"{key} = ${len(params) + 1}")
+                # A tuple such as ('>', ts) gives a comparison instead of equality
+                op, value = value if isinstance(value, tuple) else ('=', value)
+                assert op in ('=', '!=', '<', '<=', '>', '>=')
+                where_parts.append(f"{key} {op} ${len(params) + 1}")
                 params.append(value)
             query += f" WHERE {' AND '.join(where_parts)}"
         
@@ -487,11 +493,17 @@ class DatabaseFederationRouter:
     def _generate_cache_key(self, query_plan: 'CrossServiceQueryPlan') -> str:
         """Generate cache key for cross-service query"""
         import hashlib
+        # Key on everything that changes the result, not just the services
         plan_str = json.dumps({
-            'services': [q.service_name for q in query_plan.service_queries],
+            'service_queries': [
+                {'service': q.service_name, 'table': q.table, 'operation': q.operation,
+                 'data': q.data, 'conditions': q.conditions, 'options': q.options}
+                for q in query_plan.service_queries
+            ],
             'join_conditions': query_plan.join_conditions,
-            'join_strategy': query_plan.join_strategy
-        }, sort_keys=True)
+            'join_strategy': query_plan.join_strategy,
+            'result_limit': query_plan.result_limit
+        }, sort_keys=True, default=str)
         return hashlib.md5(plan_str.encode()).hexdigest()
     
     def _update_query_stats(self, duration: float, is_cross_service: bool, 
@@ -604,6 +616,7 @@ class DataSynchronizer:
         # Initialize sync state
         self.sync_state[rule_id] = {
             'last_sync_time': 0,
+            'last_updated_at': None,  # newest source updated_at already synced
             'last_sync_id': 0,
             'sync_count': 0,
             'error_count': 0
@@ -708,8 +721,8 @@ class DataSynchronizer:
         try:
             # Get changes since last sync
             conditions = {}
-            if state['last_sync_time'] > 0:
-                conditions['updated_at'] = f"> {state['last_sync_time']}"
+            if state['last_updated_at'] is not None:
+                conditions['updated_at'] = ('>', state['last_updated_at'])
             
             # Fetch source data
             source_data = await self.federation_router.execute_query(
@@ -723,6 +736,10 @@ class DataSynchronizer:
             
             if source_data:
                 await self._process_sync_data(rule, source_data)
+                # Advance to the newest row synced, not the local clock, so rows
+                # beyond this batch of 100 are fetched next time (rows that share
+                # the boundary timestamp need an (updated_at, id) cursor)
+                state['last_updated_at'] = source_data[-1]['updated_at']
                 state['last_sync_time'] = time.time()
                 state['sync_count'] += len(source_data)
         
@@ -737,13 +754,14 @@ class DataSynchronizer:
         try:
             # Get all data or incremental based on timestamp
             conditions = {}
-            if state['last_sync_time'] > 0:
-                conditions['updated_at'] = f"> {state['last_sync_time']}"
+            if state['last_updated_at'] is not None:
+                conditions['updated_at'] = ('>', state['last_updated_at'])
             
             # Fetch source data in batches
             batch_size = 1000
             offset = 0
             total_synced = 0
+            newest_updated_at = state['last_updated_at']
             
             while True:
                 source_data = await self.federation_router.execute_query(
@@ -760,6 +778,9 @@ class DataSynchronizer:
                     break
                 
                 await self._process_sync_data(rule, source_data)
+                batch_newest = max(row['updated_at'] for row in source_data)
+                if newest_updated_at is None or batch_newest > newest_updated_at:
+                    newest_updated_at = batch_newest
                 
                 total_synced += len(source_data)
                 offset += batch_size
@@ -768,6 +789,7 @@ class DataSynchronizer:
                 if len(source_data) < batch_size:
                     break
             
+            state['last_updated_at'] = newest_updated_at
             state['last_sync_time'] = time.time()
             state['sync_count'] += total_synced
             

@@ -84,6 +84,7 @@ from aiohttp import web
 import logging
 from contextlib import contextmanager, asynccontextmanager
 import threading
+import contextvars
 from collections import defaultdict
 
 class SpanKind(Enum):
@@ -427,8 +428,11 @@ class Tracer:
             'telemetry.sdk.version': '1.0.0'
         }
         
-        # Context storage
-        self._context_storage = threading.local()
+        # Context storage: a ContextVar is separate for each asyncio task; a
+        # threading.local would be shared by every request on the event loop thread
+        self._current_context: contextvars.ContextVar = contextvars.ContextVar(
+            f"current_span_context_{service_name}", default=None
+        )
     
     def _generate_trace_id(self) -> str:
         """Generate new trace ID"""
@@ -497,12 +501,12 @@ class Tracer:
             self.processor.add_span(span)
     
     def get_current_span_context(self) -> Optional[SpanContext]:
-        """Get current span context from thread-local storage"""
-        return getattr(self._context_storage, 'current_context', None)
+        """Get current span context for this task or thread"""
+        return self._current_context.get()
     
     def set_current_span_context(self, context: Optional[SpanContext]):
-        """Set current span context in thread-local storage"""
-        self._context_storage.current_context = context
+        """Set current span context for this task or thread"""
+        self._current_context.set(context)
     
     @contextmanager
     def span(self, operation_name: str, 
@@ -1260,7 +1264,7 @@ if __name__ == "__main__":
 ---
 
 **Key Features:**
-- **OpenTelemetry-Compatible**: W3C trace context propagation and standard span format
+- **OpenTelemetry-Style**: W3C `traceparent` propagation and a span model based on OpenTelemetry's (exported as custom JSON, not OTLP)
 - **Multiple Sampling Strategies**: Probabilistic, rate-limiting, and constant sampling
 - **Automatic Instrumentation**: HTTP middleware and client tracing
 - **Batch Processing**: Efficient span collection and export with batching

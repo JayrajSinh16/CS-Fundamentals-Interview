@@ -63,6 +63,8 @@ from dataclasses import dataclass, field, asdict
 from abc import ABC, abstractmethod
 from enum import Enum
 import sqlite3
+import os
+import tempfile
 from concurrent.futures import ThreadPoolExecutor
 
 class EventType(Enum):
@@ -245,8 +247,10 @@ class BankAccount(AggregateRoot):
 class EventStore:
     """Event store implementation using SQLite"""
     
-    def __init__(self, db_path: str = ":memory:"):
-        self.db_path = db_path
+    def __init__(self, db_path: Optional[str] = None):
+        # Default to a temp file, not ":memory:": every sqlite3.connect(":memory:")
+        # opens a new, empty database, so each method would miss the tables
+        self.db_path = db_path or os.path.join(tempfile.mkdtemp(), "events.db")
         self.executor = ThreadPoolExecutor(max_workers=4)
         self._init_db()
     

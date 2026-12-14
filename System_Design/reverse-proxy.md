@@ -285,6 +285,9 @@ class ReverseProxyCache:
 
 ### Nginx Configuration Example
 ```nginx
+# limit_req_zone is only allowed in the http context, not inside server
+limit_req_zone $binary_remote_addr zone=api:10m rate=10r/s;
+
 upstream backend_servers {
     least_conn;
     server backend1.example.com:8080 weight=3;
@@ -304,7 +307,6 @@ server {
     ssl_ciphers ECDHE-RSA-AES128-GCM-SHA256:ECDHE-RSA-AES256-GCM-SHA384;
     
     # Rate Limiting
-    limit_req_zone $binary_remote_addr zone=api:10m rate=10r/s;
     limit_req zone=api burst=20 nodelay;
     
     # Caching

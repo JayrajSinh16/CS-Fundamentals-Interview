@@ -509,6 +509,7 @@ class SidecarProxy:
             return await handler(request)
         
         # Extract source service info from headers
+        # Demo only: headers can be forged; a real mesh takes identity from the peer's mTLS certificate
         source_ns = request.headers.get('X-Source-Namespace', 'unknown')
         source_svc = request.headers.get('X-Source-Service', 'unknown')
         
@@ -1213,8 +1214,8 @@ if __name__ == "__main__":
 ---
 
 **Key Features:**
-- **Sidecar Proxy Architecture**: Transparent traffic interception and management
-- **Mutual TLS**: Automatic certificate generation and management
+- **Sidecar Proxy Architecture**: Per-service proxy that services call explicitly (via an `X-Target-Service` header); production meshes intercept traffic transparently, for example with iptables rules
+- **Mutual TLS**: Certificate authority that issues per-service certificates; the demo proxies don't use them yet, so traffic is plain HTTP and caller identity comes from headers
 - **Traffic Management**: Advanced routing, load balancing, and circuit breaking
 - **Security Policies**: Fine-grained access control between services
 - **Observability**: Built-in metrics, logging, and distributed tracing support

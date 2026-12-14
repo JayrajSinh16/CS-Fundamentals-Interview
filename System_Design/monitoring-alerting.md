@@ -441,6 +441,7 @@ class SystemMetricsCollector:
         self.disk_available = self.metrics_registry.gauge("system_disk_available_bytes")
         self.network_bytes_sent = self.metrics_registry.counter("system_network_bytes_sent_total")
         self.network_bytes_recv = self.metrics_registry.counter("system_network_bytes_recv_total")
+        self._last_net_io = None  # Previous psutil sample, to compute deltas
         self.open_file_descriptors = self.metrics_registry.gauge("system_open_file_descriptors")
     
     def start(self):
@@ -490,8 +491,11 @@ class SystemMetricsCollector:
     def _collect_network_metrics(self):
         """Collect network metrics"""
         network = psutil.net_io_counters()
-        self.network_bytes_sent.inc(network.bytes_sent)
-        self.network_bytes_recv.inc(network.bytes_recv)
+        # psutil returns totals since boot, so add only the change since the last sample
+        if self._last_net_io is not None:
+            self.network_bytes_sent.inc(max(0, network.bytes_sent - self._last_net_io.bytes_sent))
+            self.network_bytes_recv.inc(max(0, network.bytes_recv - self._last_net_io.bytes_recv))
+        self._last_net_io = network
     
     def _collect_file_descriptor_metrics(self):
         """Collect file descriptor metrics"""
@@ -634,6 +638,13 @@ class LogLevel(Enum):
     ERROR = "ERROR"
     CRITICAL = "CRITICAL"
 
+# Numeric severity for filtering; comparing the string values would sort
+# alphabetically ("ERROR" < "INFO") and drop errors at the INFO level
+LOG_LEVEL_SEVERITY = {
+    LogLevel.DEBUG: 10, LogLevel.INFO: 20, LogLevel.WARNING: 30,
+    LogLevel.ERROR: 40, LogLevel.CRITICAL: 50
+}
+
 @dataclass
 class LogEntry:
     timestamp: float
@@ -688,7 +699,7 @@ class StructuredLogger:
     
     def _log(self, level: LogLevel, message: str, **kwargs):
         """Internal logging method"""
-        if level.value < self.log_level.value:
+        if LOG_LEVEL_SEVERITY[level] < LOG_LEVEL_SEVERITY[self.log_level]:
             return
         
         context = self.get_context()
@@ -988,20 +999,24 @@ class AlertManager:
         
         for rule in self.rules:
             try:
-                if rule.evaluate(metrics):
-                    if rule.is_firing:
-                        # Create new alert
-                        alert = self._create_alert(rule)
-                        self.active_alerts[alert.id] = alert
-                        
-                        # Send notifications
-                        for channel in self.notification_channels:
-                            channel.send_alert(alert)
-                    else:
-                        # Alert resolved
-                        alert_id = self._get_alert_id_for_rule(rule)
-                        if alert_id:
-                            self.resolve_alert(alert_id)
+                # Compare firing state before and after, since evaluate()
+                # returns True only when a rule starts firing
+                was_firing = rule.is_firing
+                rule.evaluate(metrics)
+                
+                if rule.is_firing and not was_firing:
+                    # Create new alert
+                    alert = self._create_alert(rule)
+                    self.active_alerts[alert.id] = alert
+                    
+                    # Send notifications
+                    for channel in self.notification_channels:
+                        channel.send_alert(alert)
+                elif was_firing and not rule.is_firing:
+                    # Alert resolved
+                    alert_id = self._get_alert_id_for_rule(rule)
+                    if alert_id:
+                        self.resolve_alert(alert_id)
             
             except Exception as e:
                 print(f"Error evaluating rule {rule.name}: {e}")
