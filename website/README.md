@@ -13,8 +13,8 @@ folder needs to change when you add or edit a page.
 |------|---------|
 | `mkdocs.yml` | Site configuration: theme, navigation features, Markdown extensions |
 | `prepare.py` | Copies the subject folders into `website/docs/` and adjusts list and table spacing so pages render as they do on GitHub (the source files are not changed) |
-| `hooks.py` | Section names and order, per-page SEO titles and meta descriptions, and `llms.txt` |
-| `overrides/main.html` | `<title>` and Open Graph / Twitter card tags |
+| `hooks.py` | Section names and order, per-page SEO titles and meta descriptions, last-updated dates from git (shown on each page and used in `sitemap.xml`), structured data (breadcrumbs, article dates, site name), and `llms.txt` |
+| `overrides/main.html` | `<title>`, Open Graph / Twitter card tags and the JSON-LD structured data |
 | `static/` | Files copied into the site as-is: the social preview image and the IndexNow key file |
 | `indexnow.py` | After each deploy, tells Bing and other IndexNow search engines which pages changed |
 

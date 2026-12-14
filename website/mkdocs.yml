@@ -33,6 +33,7 @@ theme:
   features:
     - navigation.tabs
     - navigation.indexes
+    - navigation.path
     - navigation.top
     - navigation.footer
     - search.suggest
