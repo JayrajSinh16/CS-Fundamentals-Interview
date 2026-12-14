@@ -9,6 +9,9 @@
 {% endblock %}
 
 {% block extrahead %}
+  {% if page and page.url is defined %}
+  <link rel="alternate" type="text/markdown" href="{{ config.site_url }}{{ page.url }}index.html.md">
+  {% endif %}
   {% set og_title = page.meta.seo_title if page and page.meta and page.meta.seo_title else config.site_name %}
   {% set og_description = page.meta.description if page and page.meta and page.meta.description else config.site_description %}
   <meta property="og:type" content="website">

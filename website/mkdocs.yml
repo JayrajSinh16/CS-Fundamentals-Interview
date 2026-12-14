@@ -47,6 +47,7 @@ plugins:
 
 hooks:
   - hooks.py
+  - llms_full.py
 
 markdown_extensions:
   - admonition
