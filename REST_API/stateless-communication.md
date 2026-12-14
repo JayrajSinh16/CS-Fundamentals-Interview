@@ -600,34 +600,34 @@ async function testServerRestart() {
 }
 ```
 
-## Interview Questions
+## 🎯 Interview Questions & Answers
 
-1. **Q: What does stateless communication mean in REST APIs?**
-   **A:** Each request must contain all information needed to process it. The server doesn't store client context between requests. Every request is independent and self-contained, with authentication, parameters, and context provided in each call.
+### Q: What does stateless communication mean in REST APIs?
+**Answer:** Statelessness means each request carries everything the server needs to understand it, and the server keeps no session state about the client between requests. Authentication travels as a token in every request, and context such as page, filters and language travels in the URL and headers. The constraint covers session state only: the server still stores resource state, such as users, orders or a saved cart, in its database. Fielding's REST dissertation adds the constraint so that any server can handle any request, which improves visibility, reliability and scalability.
 
-2. **Q: How does statelessness improve API scalability?**
-   **A:** Without server-side session storage, requests can be handled by any server instance. This enables horizontal scaling, load balancing across multiple servers, and eliminates the need to share session data between servers.
+### Q: How does statelessness improve API scalability?
+**Answer:** Because no server holds session data, any instance can handle any request, so you scale out by adding instances behind a load balancer. There is no need for sticky sessions, session replication or a shared session store, and instances can be added, removed or restarted without logging users out. Self-contained requests are also easier to cache and to retry. The state does not disappear, though: it moves to the client and to shared data stores, so the database or token validation can become the next bottleneck.
 
-3. **Q: What's the difference between stateful and stateless authentication?**
-   **A:** Stateful uses server-side sessions (server remembers login state), while stateless uses tokens (all auth info in each request). Stateless is preferred in REST APIs because it's more scalable and resilient.
+### Q: What is the difference between stateful and stateless authentication?
+**Answer:** Stateful authentication keeps a session on the server and gives the client only an opaque session ID, while stateless authentication puts signed claims, such as a JWT, in a token that the server verifies without a lookup. Sessions are easy to revoke but need a shared session store once you run several instances. Self-contained tokens scale without that store, but cannot be revoked before they expire without extra machinery, so they are kept short-lived. Many APIs combine short-lived stateless access tokens with refresh tokens tracked on the server, which keeps revocation possible.
 
-4. **Q: How do you handle user context in stateless APIs?**
-   **A:** Include user information in each request through tokens (JWT), headers (X-User-ID), or query parameters. The token can contain user details, permissions, and preferences that the server needs.
+### Q: How do you handle user context in stateless APIs?
+**Answer:** Derive the user's identity from the validated credential in each request, usually the `sub` and scope claims of an access token, and load anything else from the database as needed. Never trust client-supplied identity headers such as `X-User-ID`, or a `user_id` query parameter, for authorization, because a client can set them to any value and impersonate other users. Keep tokens small, carrying identity, roles or scopes and expiry, not whole profiles or permissions that change often. Non-security context such as locale, timezone or the selected tenant can travel in headers, but the server must still check that the user belongs to that tenant.
 
-5. **Q: What are the challenges of implementing stateless APIs?**
-   **A:** Larger request payloads (more data per request), client complexity (managing state), security considerations (token management), and handling operations that seem inherently stateful (like multi-step processes).
+### Q: What are the challenges of implementing stateless APIs?
+**Answer:** The main challenges are larger requests, harder token revocation and modeling processes that feel stateful. Every request repeats credentials and context, which adds header and token overhead. Self-contained tokens cannot be revoked instantly without short expiry, refresh tokens or a denylist, and a denylist brings back some server state. Multi-step workflows such as checkout must become resources, such as a draft order that the client updates, instead of session data. Clients also take on more responsibility for state, and features such as rate limiting and idempotency still need shared server-side stores.
 
-6. **Q: How do you implement pagination in a stateless manner?**
-   **A:** Use query parameters for all pagination state: page number, limit, sorting, filters. Each page request contains complete context: `?page=2&limit=20&sort=name&filter=active`.
+### Q: How do you implement pagination in a stateless manner?
+**Answer:** Put all pagination state in the request, so any server can produce the next page without remembering the previous one. With offset pagination, the client sends `?page=2&limit=20&sort=name&status=active`, repeating every filter and sort parameter. With cursor pagination, the server returns an opaque cursor, often an encoding of the last item's sort key and ID, and the client sends it back as `?cursor=...&limit=20`. Return ready-made `next` and `prev` links so clients do not rebuild URLs, and avoid database cursors held open in one server's memory.
 
-7. **Q: How does caching work with stateless APIs?**
-   **A:** Use ETags, Last-Modified headers, and Cache-Control directives. Since requests are self-contained, responses can be cached based on request parameters and user context (private vs public caching).
+### Q: How does caching work with stateless APIs?
+**Answer:** Because a stateless request fully describes what it wants, its response can be cached and revalidated based on the request alone. The server sets `Cache-Control` (`public` for shared data, `private` for per-user data, `no-store` for sensitive data) plus a validator such as `ETag` or `Last-Modified`; clients revalidate with `If-None-Match` or `If-Modified-Since` and get `304 Not Modified` when nothing changed. Shared caches do not reuse responses to requests that carry an `Authorization` header unless the response explicitly allows it, for example with `public`, `s-maxage` or `must-revalidate`. Add `Vary` when a response depends on request headers.
 
-8. **Q: What's wrong with storing conversation state on the server?**
-   **A:** It violates statelessness, makes scaling difficult, creates dependencies between requests, and can cause data loss if servers restart. Better to include conversation context in each request or use conversation tokens.
+### Q: What is wrong with storing conversation state on the server?
+**Answer:** Keeping implicit conversation state in a server's memory breaks statelessness: each request depends on earlier ones having reached the same server, so you need sticky sessions, the state is lost on restart or failover, and a request cannot be understood or retried on its own. The fix is to make conversations explicit resources, not to stop storing them: `POST /conversations` returns an ID, each message goes to `POST /conversations/{id}/messages`, and the history lives in a shared database. Alternatively, the client sends the relevant history with every request, which costs bandwidth but needs no server storage.
 
-9. **Q: How do you handle idempotency in stateless APIs?**
-   **A:** Use idempotency keys in headers or request body. The client generates a unique key for operations that should be idempotent, allowing safe retries without duplicating effects.
+### Q: How do you handle idempotency in stateless APIs?
+**Answer:** Have the client send a unique `Idempotency-Key` header with each non-idempotent request, such as a payment `POST`, and reuse the same key when it retries. The server stores the key with the first request's result in a shared store and returns the stored response for any repeat instead of running the operation again. Scope keys per client, expire them after a bounded window such as 24 hours, and reject a reused key whose body differs. This fits statelessness because the record is shared resource data, not session state tied to one instance. GET, PUT and DELETE are idempotent by definition.
 
-10. **Q: Can you have real-time features in stateless APIs?**
-    **A:** Yes, but carefully. WebSocket connections are inherently stateful, but you can use stateless patterns like including all context in each message, using connection tokens, and designing for connection drops and reconnections.
+### Q: Can you have real-time features in stateless APIs?
+**Answer:** Yes: keep the REST API stateless and design real-time channels as a separate layer that survives reconnects. WebSockets and Server-Sent Events hold an open connection, which is stateful at the connection level, so authenticate when the connection opens, keep per-connection state small and rebuildable, and publish events through a shared broker such as Redis pub/sub so any instance can deliver them. After a drop, clients resume from an event ID or timestamp, as SSE does with `Last-Event-ID`. Webhooks and polling with ETags are fully stateless alternatives.

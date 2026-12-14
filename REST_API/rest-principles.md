@@ -291,34 +291,40 @@ GET /api/users
 GET /api/users/123/posts
 ```
 
-## Interview Questions
+## 🎯 Interview Questions & Answers
 
-1. **Q: What are the 6 REST constraints and why are they important?**
-   **A:** Client-Server (separation of concerns), Stateless (scalability), Cacheable (performance), Uniform Interface (standardization), Layered System (flexibility), Code on Demand (optional extensibility). They ensure scalability, reliability, and maintainability.
+### Q: What are the 6 REST constraints and why are they important?
+**Answer:** The six REST constraints are client-server, stateless, cacheable, uniform interface, layered system and code on demand, and only code on demand is optional. Each one buys a specific property: client-server lets the UI and the server evolve separately, statelessness lets any server handle any request, caching cuts latency and load, the uniform interface makes every resource behave the same way, and layering lets proxies, gateways and CDNs sit in between transparently. Together they make large distributed systems scalable, evolvable and loosely coupled.
 
-2. **Q: Explain the difference between stateful and stateless communication.**
-   **A:** Stateless means each request contains all information needed for processing, and the server doesn't store client context. Stateful keeps session information on the server. REST requires stateless for better scalability and reliability.
+### Q: Explain the difference between stateful and stateless communication.
+**Answer:** In stateless communication every request carries all the information the server needs, so the server keeps no client session between requests; in stateful communication the server remembers context from earlier requests, such as a login session or a cursor position. Stateless servers are easier to scale horizontally and to recover after failures, because any instance can handle any request. The cost is larger requests, for example sending a token on every call. REST statelessness concerns session state only: resource state stored in a database is expected.
 
-3. **Q: What is HATEOAS and why is it considered the highest level of REST maturity?**
-   **A:** Hypermedia as the Engine of Application State. Responses include links to related actions/resources, making the API self-descriptive and discoverable. It's Level 3 in Richardson's maturity model because it provides the ultimate decoupling.
+### Q: What is HATEOAS and why is it considered the highest level of REST maturity?
+**Answer:** HATEOAS (Hypermedia as the Engine of Application State) means responses contain links and controls that tell the client what it can do next, so the client navigates the API by following links instead of building URLs from hard-coded rules. It is Level 3 of the Richardson Maturity Model because it is the REST constraint most APIs skip, and it gives the loosest coupling: the server can change URLs or withdraw actions, such as removing a `cancel` link once an order ships, without breaking clients. Formats such as HAL, JSON:API and Siren standardize the link structure.
 
-4. **Q: How does the Uniform Interface constraint improve API design?**
-   **A:** It standardizes how resources are identified (URIs), manipulated (HTTP methods), and represented (media types). This creates predictable, consistent APIs that are easier to understand and use.
+### Q: How does the Uniform Interface constraint improve API design?
+**Answer:** The uniform interface makes every resource work the same way, so clients learn one set of rules instead of a custom protocol per endpoint. Resources are identified by URIs, changed by sending representations, described by self-descriptive messages (method, status code, `Content-Type`), and connected through hypermedia links. Because GET, PUT and DELETE mean the same thing everywhere, generic components such as caches, proxies, gateways and HTTP client libraries work with any API without knowing its domain. Fielding notes the trade-off: a standardized form can be less efficient than a format tuned to one application.
 
-5. **Q: What makes an API truly RESTful vs just REST-like?**
-   **A:** True REST follows all 6 constraints, especially HATEOAS. Many APIs are REST-like because they use HTTP methods and resource URIs but don't implement hypermedia controls.
+### Q: What makes an API truly RESTful rather than just REST-like?
+**Answer:** A truly RESTful API meets all the required REST constraints, including hypermedia (HATEOAS), while a REST-like API uses resource URIs, HTTP methods and status codes but leaves out hypermedia controls. In Richardson Maturity Model terms, most production APIs sit at Level 2, and their clients rely on out-of-band documentation to know which URLs and actions exist. Roy Fielding has stated that an API that is not driven by hypertext is not REST. Level 2 is often a sensible pragmatic choice, but it is not fully RESTful by the original definition.
 
-6. **Q: How does the cacheable constraint improve API performance?**
-   **A:** Allows responses to be stored and reused, reducing server load and network traffic. Proper cache headers (Cache-Control, ETag) enable efficient caching strategies.
+### Q: How does the cacheable constraint improve API performance?
+**Answer:** The cacheable constraint requires responses to be labelled as cacheable or not, so clients, CDNs and proxies can reuse stored responses instead of asking the server again. A header such as `Cache-Control: max-age=3600` lets a cache answer without contacting the origin at all, and validators (`ETag`, `Last-Modified`) let it revalidate cheaply with a conditional request that returns `304 Not Modified` and no body. This lowers latency, server load and bandwidth. The risk is stale or leaked data, so mark user-specific responses `private` and sensitive ones `no-store`.
 
-7. **Q: Why is the layered system constraint important for modern APIs?**
-   **A:** Enables architectural flexibility with load balancers, CDNs, API gateways, and security layers without affecting client implementation. Supports microservices and distributed systems.
+### Q: Why is the layered system constraint important for modern APIs?
+**Answer:** The layered system constraint lets you place intermediaries such as CDNs, load balancers, API gateways and security proxies between client and server without the client knowing or changing. Each layer sees only its neighbours, so you can add caching, TLS termination, rate limiting or authentication, or split a backend into microservices, behind a stable interface. The cost is extra hops and latency, which shared caches can offset. Layering works because REST messages are stateless and self-descriptive, so an intermediary can process each one on its own.
 
-8. **Q: What are the benefits of the client-server constraint?**
-   **A:** Separation of concerns allows independent evolution, better scalability, and platform independence. UI can change without affecting business logic and vice versa.
+### Q: What are the benefits of the client-server constraint?
+**Answer:** The client-server constraint separates user-interface concerns from data storage and business logic, so each side can evolve, deploy and scale independently. One API can serve a web app, mobile apps and third-party integrations, and a client team can redesign its UI without server changes as long as the interface contract holds. The server also becomes simpler, because it no longer handles presentation. The price is that the interface between them, the API, becomes a contract you must keep stable and version carefully.
 
-9. **Q: How do you design URLs that follow REST principles?**
-   **A:** Use nouns (not verbs), represent resource hierarchies, use consistent naming conventions, leverage HTTP methods for actions, and avoid exposing implementation details.
+### Q: How do you design URLs that follow REST principles?
+**Answer framework:**
 
-10. **Q: What's the difference between REST and RESTful?**
-    **A:** REST is the architectural style with specific constraints. RESTful describes services that follow REST principles. An API can be RESTful to varying degrees based on constraint adherence.
+1. **Use nouns for resources:** `/users` and `/orders/42`, not `/getUser` or `/createOrder`; the HTTP method supplies the verb.
+2. **Use plural collections with IDs:** `GET /users` lists users and `GET /users/123` fetches one.
+3. **Show real relationships with shallow nesting:** `/users/123/posts` is clear, but nesting deeper than one or two levels gets hard to use.
+4. **Put filtering, sorting and pagination in the query string:** `/users?role=admin&sort=-created_at&page=2`.
+5. **Stay consistent and hide implementation details:** lowercase, hyphenated words, no file extensions such as `.php`, and no internal names such as database tables.
+
+### Q: What's the difference between REST and RESTful?
+**Answer:** REST is the architectural style, the set of constraints Roy Fielding described in his 2000 dissertation, while RESTful is the adjective for a system that follows those constraints. So you build a RESTful API in the REST style. In everyday use, "REST API" and "RESTful API" are interchangeable and usually describe HTTP APIs with resources, methods and status codes, whether or not they use hypermedia. REST itself is not tied to HTTP or JSON, even though HTTP is by far its most common implementation.

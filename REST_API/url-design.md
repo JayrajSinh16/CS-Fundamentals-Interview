@@ -469,34 +469,34 @@ paths:
             type: string
 ```
 
-## Interview Questions
+## 🎯 Interview Questions & Answers
 
-1. **Q: Why should REST URLs use nouns instead of verbs?**
-   **A:** URLs represent resources (nouns), while HTTP methods represent actions (verbs). This separation makes the API more intuitive and follows REST principles. For example, `GET /api/users` is clearer than `GET /api/getUsers`.
+### Q: Why should REST URLs use nouns instead of verbs?
+**Answer:** REST URLs should name resources, because the HTTP method already says what to do with them. `GET /api/users` and `POST /api/users` reuse one URL with standard meanings, while `/api/getUsers` and `/api/createUser` repeat the method in the path and multiply endpoints. Standard methods also let clients, caches and proxies apply known rules: GET is safe and cacheable, and PUT and DELETE are idempotent.
 
-2. **Q: How do you handle nested resources in URL design?**
-   **A:** Use hierarchical URLs to show relationships: `/api/users/123/posts` for a user's posts. Limit nesting depth to 2-3 levels. For deeper relationships, use query parameters or separate endpoints with references.
+### Q: How do you handle nested resources in URL design?
+**Answer:** Nest a resource under its parent only when it belongs to that parent, as in `/api/users/123/posts`, and keep nesting shallow, typically one or two levels. Once a child has a globally unique ID, give it its own top-level path such as `/api/posts/456`, and express other relationships with query parameters, such as `/api/posts?author_id=123`. Deep paths like `/companies/1/departments/2/teams/3/members/4` are brittle: the client must know every ancestor ID, and moving a child to another parent changes its URL.
 
-3. **Q: What's the difference between using hyphens and underscores in URLs?**
-   **A:** Hyphens are preferred because they're more readable and SEO-friendly. Search engines treat hyphens as word separators but underscores as word connectors. Example: `/api/user-profiles` is better than `/api/user_profiles`.
+### Q: What is the difference between using hyphens and underscores in URLs?
+**Answer:** Both are legal URL characters, but hyphens are the usual convention for multi-word path segments, as in `/api/user-profiles`. Hyphens stay readable when a link is underlined, while underscores can disappear under the underline, and Google's URL guidelines recommend hyphens over underscores. For APIs the main point is consistency: pick one style, typically lowercase kebab-case for paths, and use it everywhere. Query parameter names and JSON fields often follow a different convention, such as snake_case or camelCase.
 
-4. **Q: How should you handle actions that don't fit CRUD operations?**
-   **A:** Model them as resources using POST to action endpoints: `POST /api/users/123/activate`, `POST /api/orders/456/cancel`. This maintains RESTful principles while supporting business actions.
+### Q: How should you handle actions that don't fit CRUD operations?
+**Answer:** First try to model the action as a change of resource state or as a new resource, and use a POST to an action sub-resource only when that is awkward. Cancelling an order can be `PATCH /api/orders/456` with `{"status": "cancelled"}`, or `POST /api/orders/456/cancellation`, which creates a cancellation record. A controller-style endpoint such as `POST /api/orders/456/cancel` is a widely accepted pragmatic exception. Use POST because such actions are usually neither safe nor idempotent, and never trigger them with GET.
 
-5. **Q: What are the best practices for URL versioning?**
-   **A:** Use version in URL path (`/api/v1/users`) for simplicity, or in Accept header (`Accept: application/vnd.myapi.v1+json`) for better REST compliance. Avoid query parameters for versioning.
+### Q: What are the best practices for URL versioning?
+**Answer:** Put only the major version in the path, such as `/api/v1/users`, and change it only for breaking changes; new optional fields or endpoints should not need a new version. Path versioning is the most common choice because it is visible, easy to route and cache, and simple to test in a browser. Header or media-type versioning (`Accept: application/vnd.myapi.v1+json`) keeps URLs stable but is harder to test and cache, and some APIs, such as Azure's, use an `api-version` query parameter. Whichever you choose, apply it consistently and publish a deprecation policy.
 
-6. **Q: How do you design URLs for filtering and searching?**
-   **A:** Use query parameters: `?status=active&role=admin` for filtering, `?q=search+term` for search, `?sort=name,-created_at` for sorting. Keep parameters intuitive and well-documented.
+### Q: How do you design URLs for filtering and searching?
+**Answer:** Use query parameters on the collection URL, because filters, search terms, sorting and pagination change which items you get, not which resource you address. Examples are `GET /api/users?status=active&role=admin`, `GET /api/products?q=laptop` and `GET /api/users?sort=-created_at&limit=20`. Use the same parameter names across endpoints, document and validate the allowed values, and decide whether unknown parameters are ignored or rejected with `400`. For searches that need a rich query language or would exceed URL length limits, `POST /api/products/search` with the criteria in the body is a common pragmatic choice.
 
-7. **Q: Should you use singular or plural nouns for collections?**
-   **A:** Always use plural nouns for collections (`/api/users`) to indicate they contain multiple resources. Individual resources use the same plural form with an ID (`/api/users/123`).
+### Q: Should you use singular or plural nouns for collections?
+**Answer:** Use plural nouns for collections, such as `/api/users`, and the same plural form plus an ID for a single item, such as `/api/users/123`. This is the most widespread convention and keeps paths uniform, so clients never have to guess between `/user/123` and `/users/123`. Singular nouns fit singleton resources that exist once in their context, such as `/api/users/123/profile`. Consistency across the whole API matters more than which form you pick.
 
-8. **Q: How do you handle file uploads and downloads in URL design?**
-   **A:** Use resource-specific endpoints: `POST /api/users/123/avatar` for uploads, `GET /api/users/123/avatar` for downloads. For general files, use `/api/files` with appropriate sub-resources.
+### Q: How do you handle file uploads and downloads in URL design?
+**Answer:** Treat files as resources or sub-resources, so the URL names the file and the method names the action. `PUT` (or `POST`) `/api/users/123/avatar` uploads a single avatar, `POST /api/documents` creates a new document, and `GET` on the file's URL downloads it. Send bytes as `multipart/form-data` or as a raw body with the correct `Content-Type`, and enforce size and type limits. Downloads should return the right `Content-Type` and, for attachments, `Content-Disposition`. For large files, many APIs return a short-lived pre-signed object-storage URL instead of streaming the bytes through the API.
 
-9. **Q: What security considerations apply to URL design?**
-   **A:** Avoid sensitive data in URLs (use request body instead), validate all parameters, use UUIDs for sensitive resources instead of sequential IDs, and prevent path traversal attacks.
+### Q: What security considerations apply to URL design?
+**Answer:** Keep secrets and personal data out of URLs, because URLs end up in server and proxy logs and browser history, and can leak through the `Referer` header. Send tokens in the `Authorization` header and sensitive values in the request body. Validate every path and query parameter for type, format and range, and normalize file paths to block traversal such as `../`. Random IDs such as UUIDs make enumeration harder, but they are not access control: the server must still check that the caller may access each object, or it has Broken Object Level Authorization, the first risk in the OWASP API Security Top 10.
 
-10. **Q: How do you design URLs for complex queries and reports?**
-    **A:** Use query parameters for filters and options: `/api/reports/sales?date_from=2025-01-01&date_to=2025-12-31&format=pdf`. For very complex queries, consider POST endpoints with query data in the request body.
+### Q: How do you design URLs for complex queries and reports?
+**Answer:** Model each report as a read-only resource and pass its options as query parameters, such as `GET /api/reports/sales?date_from=2025-01-01&date_to=2025-12-31&group_by=month`. That keeps the URL bookmarkable and cacheable. Choose the output format with the `Accept` header, or with a `format` parameter when users need shareable download links. When the criteria are too large or structured for a URL, accept them as JSON in `POST /api/reports/sales/queries`, and for slow reports return `202 Accepted` with a job URL that the client polls for the result.
