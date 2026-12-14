@@ -58,7 +58,7 @@ Skim the **Interview Questions** section of each page you studied, plus the quic
 - Theory explained with comparison tables; every System Design page also has diagrams
 - Code examples in Java, Python, C and SQL, and HTTP request and response examples on the REST API pages
 - Interview questions with model answers on every Computer Networks, Operating Systems, DBMS, OOP & Java and System Design page
-- Question banks for extra practice: [System Design interview questions](./System_Design/system-design-interview-questions.md), [System Design interview tips](./System_Design/interview-tips.md) and [REST API interview questions](./REST_API/interview-questions.md). Answers for the remaining REST API pages are planned.
+- Question banks for extra practice: [System Design interview questions](./System_Design/system-design-interview-questions.md), [System Design interview tips](./System_Design/interview-tips.md) and [REST API interview questions](./REST_API/interview-questions.md).
 
 Who it's for: students preparing for campus placements, engineers preparing for interviews at product companies, and anyone who wants a quick, accurate revision of CS fundamentals.
 

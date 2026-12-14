@@ -718,34 +718,46 @@ Response: 403 Forbidden
 }
 ```
 
-## Interview Questions
+## 🎯 Interview Questions & Answers
 
-1. **Q: What's the difference between authentication and authorization?**
-   **A:** Authentication verifies identity (who you are) - like checking ID at a door. Authorization determines permissions (what you can do) - like checking if your ticket allows VIP access. Authentication comes first, then authorization.
+### Q: What's the difference between authentication and authorization?
+**Answer:** Authentication establishes who the caller is; authorization decides what that authenticated caller is allowed to do. Authentication checks a credential such as a password, token, API key or client certificate, and failure returns `401 Unauthorized`, which despite its name means "not authenticated". Authorization then checks roles, scopes, attributes or ownership for the specific action and resource, and failure returns `403 Forbidden`. Authentication comes first, but passing it grants nothing by itself: a logged-in user reading another user's order is an authorization bug, and Broken Object Level Authorization tops the OWASP API Security Top 10.
 
-2. **Q: Why is Bearer token authentication preferred over Basic authentication?**
-   **A:** Bearer tokens are stateless, can contain user info/permissions, have expiration times, can be revoked, and don't require sending passwords with every request. Basic auth sends credentials every time, which is less secure.
+### Q: Why is Bearer token authentication preferred over Basic authentication?
+**Answer:** Bearer tokens avoid sending the user's password on every request: the password is used once at login, and afterwards the client sends a scoped, expiring token that can be revoked without a password change. Basic authentication sends base64-encoded, not encrypted, credentials with every call, so anything that sees one request sees the real password, and the client must keep the password around. Token-based schemes also support MFA, single sign-on and delegated access through OAuth and OpenID Connect. The trade-off is that anyone holding a bearer token can use it, so it still needs TLS, short lifetimes and careful storage.
 
-3. **Q: How do JWT tokens work and what are their advantages?**
-   **A:** JWTs are self-contained tokens with header, payload, and signature. Advantages: stateless (no server storage), contain user info, cryptographically signed, can be verified without database lookup, and support expiration/scopes.
+### Q: How do JWT tokens work and what are their advantages?
+**Answer:** A JWT is three base64url-encoded parts, a header, a payload of claims and a signature, joined by dots; the issuer signs it and any service with the right key can verify it without a database lookup. The header names the algorithm, the payload carries claims such as `sub`, `iss`, `aud`, `exp` and scopes, and the signature (HMAC, RSA or ECDSA) proves the claims were not changed. The advantages are stateless validation, easy horizontal scaling and use across services. The payload is only encoded, not encrypted, so it must not hold secrets, and a JWT stays valid until `exp` unless you add server-side revocation state.
 
-4. **Q: What's the difference between access tokens and refresh tokens?**
-   **A:** Access tokens are short-lived (minutes/hours) and used for API calls. Refresh tokens are long-lived (days/weeks) and used only to get new access tokens when they expire. This limits exposure if access tokens are compromised.
+### Q: What's the difference between access tokens and refresh tokens?
+**Answer:** An access token is a short-lived credential sent to the API on every call, while a refresh token is a longer-lived credential sent only to the authorization server to obtain new access tokens. Access tokens typically last minutes, so a leaked one expires quickly. Refresh tokens may last hours to weeks, so they need stronger protection: `HttpOnly` cookies or secure device storage, rotation on every use and reuse detection; OAuth 2.1 requires refresh tokens for public clients to be rotated or sender-constrained. Revoking the refresh token ends the session once the current access token expires.
 
-5. **Q: How do you implement role-based access control in APIs?**
-   **A:** Define roles with specific permissions, assign roles to users, include role/permission info in tokens, check permissions on each API endpoint, and return 403 Forbidden for insufficient permissions.
+### Q: How do you implement role-based access control in APIs?
+**Answer framework:**
 
-6. **Q: What are OAuth 2.0 scopes and how are they used?**
-   **A:** Scopes define granular permissions (read:profile, write:posts). They limit what an access token can do, enable principle of least privilege, and allow users to grant specific permissions to third-party apps.
+1. **Define permissions, then roles:** list fine-grained permissions such as `posts:write`, and group them into roles such as `viewer`, `editor` and `admin`.
+2. **Assign roles centrally:** store assignments per user, often per tenant or organisation, and decide whether tokens carry roles as claims or services look them up so changes take effect promptly.
+3. **Check permissions, not role names:** each endpoint declares the permission it needs, enforced in middleware with deny-by-default.
+4. **Add ownership checks:** RBAC alone does not stop a user editing someone else's post, so also check the object's owner or tenant.
+5. **Return the right status:** `401` when unauthenticated, `403` when authenticated but lacking permission, and log the denial.
 
-7. **Q: How should you handle token expiration in client applications?**
-   **A:** Detect 401 responses, automatically attempt token refresh using refresh token, retry original request with new token, redirect to login if refresh fails, and handle this transparently for users.
+### Q: What are OAuth 2.0 scopes and how are they used?
+**Answer:** Scopes are strings that limit what an access token may do, such as `read:profile` or `write:posts`, requested by the client and approved by the user and the authorization server. The client lists them in the `scope` parameter of the authorization request, the user sees them on the consent screen, and the issued token records the granted scopes, which may be fewer than requested. The API checks the required scope on each endpoint and returns `403` with `error="insufficient_scope"` when it is missing. Scopes cap delegated access; they do not replace the API's own checks of what the user may do.
 
-8. **Q: What security considerations apply to API keys?**
-   **A:** Use HTTPS only, include in headers (not URLs), implement rate limiting, support key rotation, use different keys for different environments, monitor usage, and provide key management interfaces.
+### Q: How should you handle token expiration in client applications?
+**Answer:** Refresh the access token shortly before it expires, or when a request fails with `401` and `error="invalid_token"`, then retry the original request once; if the refresh fails, send the user to log in again. Use `expires_in` from the token response to schedule the refresh with a small margin for clock skew. Make concurrent requests share a single in-flight refresh, so a burst of `401` responses does not trigger several refreshes and break refresh-token rotation. Never retry endlessly, and don't treat `403` as expiry: it means the token is valid but lacks permission.
 
-9. **Q: How do you implement proper session management in stateless APIs?**
-   **A:** Use JWTs for stateless sessions, implement token refresh mechanisms, support token revocation lists, use secure token storage, implement proper logout (token invalidation), and monitor for suspicious activity.
+### Q: What security considerations apply to API keys?
+**Answer:** An API key is a long-lived bearer secret that usually identifies an application rather than a user, so it must stay secret, be scoped narrowly and be easy to rotate. Send keys over HTTPS in a header, never in URLs, which leak into logs and browser history. Store them hashed, add a visible prefix for identification, and show the full value only once. Issue separate least-privilege keys per environment and integration, allow two active keys during rotation, rate limit per key, and scan repositories for leaks. A key shipped in a browser or mobile app is public, so it can identify the app but must not authorize anything sensitive.
 
-10. **Q: What's the best way to handle authorization for hierarchical resources?**
-    **A:** Use resource-based permissions, implement permission inheritance (team > project > task), check permissions at each level, cache permission results, use efficient permission evaluation algorithms, and provide clear permission APIs.
+### Q: How do you implement proper session management in stateless APIs?
+**Answer:** Keep API servers stateless by carrying session information in signed, short-lived access tokens, and keep a small amount of server-side state for refresh tokens and revocation. A typical design issues a 5–15 minute JWT access token plus a rotating refresh token recorded server-side and tied to a session, so sessions can be listed, ended and audited. Logout and "sign out everywhere" revoke the refresh tokens, and a deny-list or per-user revocation timestamp covers access tokens that must stop working immediately. Enforce idle and absolute session timeouts, and require re-authentication for sensitive actions.
+
+### Q: What's the best way to handle authorization for hierarchical resources?
+**Answer framework:**
+
+1. **Model the hierarchy explicitly:** for example organisation → project → task, with each resource storing its parent so access can be resolved.
+2. **Inherit permissions downward:** a role on a project applies to its tasks unless overridden; resolve it by walking up the chain or with a relationship-based model (ReBAC), as described in Google's Zanzibar paper and implemented by tools such as OpenFGA.
+3. **Check the whole path:** for `/projects/{p}/tasks/{t}`, verify that the task belongs to the project and that the user can access it; never trust the parent ID in the URL alone.
+4. **Filter lists in the query:** restrict list queries to resources the user can reach in the database instead of loading everything and filtering in memory.
+5. **Cache carefully:** cache permission decisions briefly and invalidate them when memberships or roles change.
