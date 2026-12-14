@@ -2,6 +2,8 @@
 
 Thanks for helping improve this repository. The most useful contributions are fixes to wrong or outdated answers. A wrong answer in interview prep does more harm than a missing one. New topics are welcome too.
 
+Using an AI coding agent? Point it to [`AGENTS.md`](https://github.com/JayrajSinh16/CS-Fundamentals-Interview/blob/main/AGENTS.md), which sums up these rules and how to build the site.
+
 ## How Changes Get In
 
 `main` is protected. Every change goes through a pull request and must be approved by the repository owner (see [`.github/CODEOWNERS`](https://github.com/JayrajSinh16/CS-Fundamentals-Interview/blob/main/.github/CODEOWNERS)) before it is merged.
