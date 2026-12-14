@@ -17,6 +17,7 @@ folder needs to change when you add or edit a page.
 | `overrides/main.html` | `<title>` and Open Graph / Twitter card tags |
 | `static/` | Files copied into the site as-is: the social preview image and the IndexNow key file |
 | `indexnow.py` | After each deploy, tells Bing and other IndexNow search engines which pages changed |
+| `llms_full.py` | Publishes the pages as Markdown for AI tools: a copy of each page at `<page URL>index.html.md`, all pages in `llms-full.txt`, and links to both in `llms.txt` |
 
 ## Preview locally
 
