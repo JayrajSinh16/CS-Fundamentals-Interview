@@ -418,7 +418,9 @@ class CDNCacheManager:
         """Determine if response should be cached"""
         cache_control = headers.get('Cache-Control', '').lower()
         
-        # Don't cache if explicitly forbidden
+        # no-store forbids storing. no-cache allows storing but requires
+        # revalidation with the origin before each reuse; this cache can't
+        # revalidate, so it doesn't store no-cache responses either.
         if 'no-cache' in cache_control or 'no-store' in cache_control:
             return False
         

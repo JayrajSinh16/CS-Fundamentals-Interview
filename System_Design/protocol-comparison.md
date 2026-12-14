@@ -9,7 +9,7 @@ graph TB
     subgraph "HTTP (Request-Response)"
         H1[Client] -->|Request| H2[Server]
         H2 -->|Response| H1
-        H1 -.->|New Connection| H3[Stateless]
+        H1 -.->|Independent Requests| H3[Stateless]
     end
     
     subgraph "WebSocket (Full-Duplex)"
@@ -37,9 +37,9 @@ graph TB
 | **Overhead** | High | Medium | Low | Low |
 | **Browser Support** | ✅ | ✅ | ✅ | ❌ (needs proxy) |
 | **Type Safety** | ❌ | ❌ | ❌ | ✅ |
-| **Streaming** | ❌ | ✅ | ✅ | ✅ |
+| **Streaming** | ⚠️ Limited (chunked, SSE) | ✅ | ✅ | ✅ |
 | **Multiplexing** | ❌ | ✅ | ❌ | ✅ |
-| **Compression** | gzip | HPACK | Optional | Built-in |
+| **Compression** | Body: gzip/br (headers uncompressed) | Body: gzip/br; headers: HPACK | Optional (permessage-deflate) | Per-message (e.g. gzip); headers: HPACK |
 
 ## 🌐 HTTP Protocol Implementation
 

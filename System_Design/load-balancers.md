@@ -123,8 +123,8 @@ graph LR
     style E fill:#98FB98
 ```
 
-**Pros:** Session affinity without sticky sessions
-**Cons:** Uneven distribution if client IPs cluster
+**Pros:** Session affinity (IP-based stickiness) without cookies or a per-client session table on the load balancer
+**Cons:** Uneven distribution if client IPs cluster (many users behind one NAT); affinity breaks when a client's IP changes or servers are added or removed
 
 ### 6. Least Response Time
 Routes to server with fastest response time.

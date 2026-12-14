@@ -54,10 +54,11 @@ Total storage needed: 53PB × 3 = 159PB per year
 
 ### Bandwidth Requirements
 ```
-Read QPS: 50,000 requests/second (peak)
-Write QPS: 500 requests/second
-Bandwidth for reads: 50,000 × 1MB = 50GB/s
-Bandwidth for writes: 500 × 1MB = 500MB/s
+Write QPS (average): (95M photos + 5M videos) / 86,400s ≈ 1,160 requests/second
+Write QPS (peak, assume ~2× average): ~2,300 requests/second
+Read QPS (peak, 100:1 read:write): ~230,000 requests/second
+Bandwidth for reads: 230,000 × 1MB = 230GB/s
+Bandwidth for writes: 2,300 × 1.45MB (145TB ÷ 100M uploads) ≈ 3.3GB/s
 ```
 
 ## 🏗️ High-Level Architecture
@@ -460,20 +461,22 @@ graph TD
     style G fill:#FFE4B5
 ```
 
-#### Post Sharding (by creation time)
+#### Post Partitioning (by creation time, inside each user shard)
 ```mermaid
 graph TD
-    A[Post Creation] --> B{Creation Date}
-    B --> C[2024 Q1<br/>Shard A]
-    B --> D[2024 Q2<br/>Shard B]
-    B --> E[2024 Q3<br/>Shard C]
-    B --> F[2024 Q4<br/>Shard D]
+    A["Post Creation<br/>on the author's user_id shard"] --> B{Creation Date}
+    B --> C[2024 Q1<br/>Partition A]
+    B --> D[2024 Q2<br/>Partition B]
+    B --> E[2024 Q3<br/>Partition C]
+    B --> F[2024 Q4<br/>Partition D]
     
     style C fill:#FFE4B5
     style D fill:#FFE4B5
     style E fill:#FFE4B5
     style F fill:#FFE4B5
 ```
+
+Posts are sharded by the author's user_id, like user data. Sharding by creation date alone would send every new post to the newest shard and make it a write hot spot, so time ranges are used only to partition and archive data inside each shard.
 
 ## 🚀 Caching Strategy
 

@@ -14,7 +14,7 @@ graph LR
     B --> F[Consumer 2]
     B --> G[Consumer 3]
     
-    H[Dead Letter Queue] --> B
+    B --> H[Dead Letter Queue]
     B --> I[Monitoring & Metrics]
     
     style B fill:#ccffcc
@@ -994,4 +994,4 @@ class RobustMessageProcessor:
 
 ---
 
-**Key Takeaway**: Message queues and event streaming systems are essential for building scalable, resilient distributed systems. Choose between queues for point-to-point communication and event streams for high-throughput, ordered processing. Implement proper error handling, monitoring, and ensure exactly-once delivery semantics where required.
+**Key Takeaway**: Message queues and event streaming systems are essential for building scalable, resilient distributed systems. Choose between queues for point-to-point communication and event streams for high-throughput, ordered processing. Implement proper error handling, monitoring, and, where required, exactly-once effects through at-least-once delivery plus idempotent processing.

@@ -46,7 +46,7 @@ graph TD
 ```http
 Cache-Control: max-age=3600, public
 ETag: "abc123"
-Last-Modified: Wed, 21 Oct 2024 07:28:00 GMT
+Last-Modified: Mon, 21 Oct 2024 07:28:00 GMT
 ```
 
 #### Level 2: CDN Cache
@@ -163,7 +163,7 @@ def update_user(user_id, user_data):
 ```
 
 **Pros:**
-- Cache always consistent
+- Cache stays in step with the database on normal writes (a failure between the two writes, or a write that bypasses the cache, can still leave stale data)
 - No cache miss penalty for reads
 - Data durability guaranteed
 

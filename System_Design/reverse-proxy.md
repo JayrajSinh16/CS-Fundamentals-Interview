@@ -272,7 +272,9 @@ class ReverseProxyCache:
         if status_code >= 400:
             return False
         
-        # Check cache-control headers
+        # Check cache-control headers. no-store forbids storing; no-cache allows
+        # storing but requires revalidation with the origin before each reuse.
+        # This simple cache can't revalidate, so it skips no-cache responses too.
         if headers:
             cache_control = headers.get('cache-control', '').lower()
             if 'no-cache' in cache_control or 'no-store' in cache_control:

@@ -20,7 +20,8 @@ graph TB
         KINESIS[AWS Kinesis]
         PUBSUB[Google Pub/Sub]
         RABBITMQ[RabbitMQ]
-        NATS[NATS Streaming]
+        NATS[NATS JetStream]
+        PULSAR[Apache Pulsar]
     end
     
     subgraph "Stream Processing"
@@ -28,7 +29,6 @@ graph TB
         STORM[Apache Storm]
         SPARK[Spark Streaming]
         KAFKA_STREAMS[Kafka Streams]
-        PULSAR[Apache Pulsar]
     end
     
     subgraph "Analytics Operations"
@@ -68,19 +68,22 @@ graph TB
     IOT_SENSORS --> PUBSUB
     USER_ACTIONS --> RABBITMQ
     SYSTEM_LOGS --> NATS
+    IOT_SENSORS --> PULSAR
     TRANSACTIONS --> KAFKA
     
     KAFKA --> FLINK
     KINESIS --> STORM
     PUBSUB --> SPARK
-    RABBITMQ --> KAFKA_STREAMS
-    NATS --> PULSAR
+    KAFKA --> KAFKA_STREAMS
+    RABBITMQ --> FLINK
+    NATS --> FLINK
+    PULSAR --> FLINK
     
     FLINK --> WINDOWING
     STORM --> AGGREGATION
     SPARK --> FILTERING
     KAFKA_STREAMS --> ENRICHMENT
-    PULSAR --> CEP
+    FLINK --> CEP
     
     WINDOWING --> OLAP
     AGGREGATION --> TIME_SERIES

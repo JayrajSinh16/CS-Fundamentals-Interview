@@ -14,7 +14,7 @@ graph TD
     A --> E[External API Calls]
     
     B --> F[DNS Resolution: 1-100ms]
-    B --> G[TCP Handshake: 1-3ms]
+    B --> G["TCP Handshake: 1 RTT, under 1ms in a data center to 100ms+ between distant regions"]
     B --> H[Data Transfer: Variable]
     
     C --> I[CPU Processing: 1-50ms]

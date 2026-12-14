@@ -15,9 +15,11 @@ graph TB
     end
     
     subgraph "Embedding Generation"
+        CHUNK[Text Chunking]
         TEXT_MODEL[Text Encoder<br/>BERT/RoBERTa]
         IMAGE_MODEL[Image Encoder<br/>ResNet/ViT]
         MULTI_MODEL[Multimodal Encoder<br/>CLIP]
+        AUDIO_MODEL[Audio Encoder<br/>Wav2Vec2/CLAP]
         CUSTOM[Custom Encoders]
     end
     
@@ -25,7 +27,6 @@ graph TB
         NORMALIZE[Vector Normalization]
         REDUCE[Dimensionality Reduction]
         QUANTIZE[Vector Quantization]
-        CHUNK[Text Chunking]
     end
     
     subgraph "Vector Database"
@@ -44,26 +45,28 @@ graph TB
         FILTER[Metadata Filtering]
     end
     
-    TEXT --> TEXT_MODEL
+    TEXT --> CHUNK
+    CHUNK --> TEXT_MODEL
     IMAGES --> IMAGE_MODEL
-    AUDIO --> MULTI_MODEL
+    IMAGES --> MULTI_MODEL
+    AUDIO --> AUDIO_MODEL
     CODE --> TEXT_MODEL
     STRUCT --> CUSTOM
     
     TEXT_MODEL --> NORMALIZE
     IMAGE_MODEL --> NORMALIZE
     MULTI_MODEL --> NORMALIZE
+    AUDIO_MODEL --> NORMALIZE
     CUSTOM --> NORMALIZE
     
     NORMALIZE --> REDUCE
     REDUCE --> QUANTIZE
-    QUANTIZE --> CHUNK
     
-    CHUNK --> FAISS
-    CHUNK --> PINECONE
-    CHUNK --> WEAVIATE
-    CHUNK --> CHROMA
-    CHUNK --> CUSTOM_DB
+    QUANTIZE --> FAISS
+    QUANTIZE --> PINECONE
+    QUANTIZE --> WEAVIATE
+    QUANTIZE --> CHROMA
+    QUANTIZE --> CUSTOM_DB
     
     FAISS --> QUERY_VEC
     QUERY_VEC --> SIM_SEARCH
@@ -328,8 +331,9 @@ class FAISSIndex(VectorIndex):
         return result_ids, result_scores
     
     async def remove_vectors(self, ids: List[str]):
-        """Remove vectors (FAISS doesn't support direct removal)"""
-        # FAISS doesn't support efficient removal
+        """Remove vectors (not implemented in this sketch)"""
+        # FAISS remove_ids works for flat and IVF indexes (IndexFlat renumbers later
+        # vectors, which would break id_map) but not for HNSW graphs.
         # In practice, would rebuild index or use a deletion mask
         for doc_id in ids:
             if doc_id in self.id_to_index:

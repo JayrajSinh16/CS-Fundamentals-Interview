@@ -357,8 +357,8 @@ graph TD
     style F fill:#ffffcc
 ```
 
-**Pros:** Simpler to manage, consistent data
-**Cons:** Wasted resources, longer failover time
+**Pros:** Simpler to manage, no write conflicts (only one site accepts writes)
+**Cons:** Wasted resources, longer failover time, async replication can lose the latest writes on failover
 
 ## 🔧 Fault Tolerance Patterns
 

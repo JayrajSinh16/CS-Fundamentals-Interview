@@ -26,7 +26,7 @@ All nodes see the same data at the same time. Any read receives the most recent 
 ### Characteristics
 - **Linearizability**: Operations appear to execute atomically
 - **Immediate consistency**: No delay in data propagation
-- **ACID compliance**: Full transactional guarantees
+- **Not the same as ACID**: Linearizability is about every read seeing the latest write; ACID transactions are a separate guarantee, though many strongly consistent databases offer both
 
 ### Implementation Patterns
 
@@ -439,23 +439,23 @@ class CausalConsistencyStore:
 
 ### Performance Characteristics
 
-| Pattern | Latency | Availability | Partition Tolerance | Use Cases |
+| Pattern | Latency | Availability | During a Network Partition | Use Cases |
 |---------|---------|--------------|-------------------|-----------|
-| **Strong** | High | Low | Low | Financial systems, ACID transactions |
-| **Sequential** | Medium | Medium | Medium | Distributed databases with ordering |
-| **Causal** | Medium | High | High | Social media, collaborative editing |
-| **Eventual** | Low | High | High | DNS, CDN, social feeds |
-| **Weak** | Very Low | Very High | Very High | Gaming, real-time metrics |
+| **Strong** | High | Low | Stays consistent; the minority side rejects requests | Financial systems, ACID transactions |
+| **Sequential** | Medium | Medium | Stays consistent; some requests are blocked | Distributed databases with ordering |
+| **Causal** | Medium | High | Stays available if clients stick to one replica | Social media, collaborative editing |
+| **Eventual** | Low | High | Stays available; replicas diverge, then converge | DNS, CDN, social feeds |
+| **Weak** | Very Low | Very High | Stays available; no convergence guarantee | Gaming, real-time metrics |
 
 ### Trade-offs Matrix
 
 ```mermaid
 graph TD
     A[Consistency Requirements] --> B{ACID Needed?}
-    B -->|Yes| C[Strong Consistency<br/>PostgreSQL, MySQL]
+    B -->|Yes| C[Strong Consistency<br/>PostgreSQL, MySQL, CockroachDB]
     B -->|No| D{Ordering Important?}
     
-    D -->|Yes| E[Sequential/Causal<br/>MongoDB, CockroachDB]
+    D -->|Yes| E[Sequential/Causal<br/>MongoDB causal sessions]
     D -->|No| F{Availability Critical?}
     
     F -->|Yes| G[Eventual Consistency<br/>DynamoDB, Cassandra]

@@ -162,7 +162,9 @@ class EdgeServer:
     
     def _is_cacheable(self, cache_control: Dict, request_headers: Dict) -> bool:
         """Determine if content is cacheable"""
-        # Check for no-cache or no-store directives
+        # no-store forbids storing. no-cache allows storing but requires
+        # revalidation with the origin before each reuse; this edge server
+        # can't revalidate, so it doesn't store no-cache responses either.
         if cache_control.get('no-cache') or cache_control.get('no-store'):
             return False
         
