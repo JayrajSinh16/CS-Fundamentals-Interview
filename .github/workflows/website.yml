@@ -23,6 +23,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # full history: each page is dated by its last commit
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
