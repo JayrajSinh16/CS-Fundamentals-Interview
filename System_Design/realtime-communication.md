@@ -1222,7 +1222,7 @@ async def demo_realtime_communication():
     
     print("\n1. WebSocket Real-time Chat:")
     print("   ✅ Bidirectional communication")
-    print("   ✅ Low latency (< 50ms)")
+    print("   ✅ Low latency (no new request per message)")
     print("   ✅ Persistent connections")
     print("   ✅ Real-time typing indicators")
     print("   ✅ Room-based messaging")
@@ -1250,11 +1250,12 @@ async def demo_realtime_communication():
     print("   ┌─────────────┬──────────┬──────────┬─────────────┐")
     print("   │ Method      │ Latency  │ Overhead │ Complexity  │")
     print("   ├─────────────┼──────────┼──────────┼─────────────┤")
-    print("   │ WebSocket   │ ~10ms    │ Low      │ Medium      │")
-    print("   │ SSE         │ ~50ms    │ Low      │ Low         │")
-    print("   │ Long Poll   │ ~100ms   │ Medium   │ Low         │")
-    print("   │ Polling     │ ~1000ms  │ High     │ Very Low    │")
+    print("   │ WebSocket   │ Lowest   │ Low      │ Medium      │")
+    print("   │ SSE         │ Lowest   │ Low      │ Low         │")
+    print("   │ Long Poll   │ Low-Med  │ Medium   │ Low         │")
+    print("   │ Polling     │ High     │ High     │ Very Low    │")
     print("   └─────────────┴──────────┴──────────┴─────────────┘")
+    print("   (Relative only: real latency depends on network RTT and polling interval)")
 
 if __name__ == "__main__":
     import uuid  # Add missing import

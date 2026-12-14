@@ -1050,7 +1050,7 @@ class RDD:
         return result_rdd
     
     def reduce(self, func: Callable[[Any, Any], Any]) -> Any:
-        """Reduce elements using associative function"""
+        """Reduce elements using a commutative and associative function"""
         if not self.data:
             return None
         

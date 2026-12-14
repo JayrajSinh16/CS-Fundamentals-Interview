@@ -719,7 +719,7 @@ class WriteAheadLog:
             # Write to log file
             with open(self.log_file_path, 'a') as f:
                 f.write(json.dumps(log_record) + '\n')
-                f.flush()  # Ensure immediate write to disk
+                f.flush()  # Push Python's buffer to the OS (not yet on disk)
                 os.fsync(f.fileno())  # Force OS to write to disk
             
             # Track dirty page

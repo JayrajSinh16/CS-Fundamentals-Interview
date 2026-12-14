@@ -1,6 +1,6 @@
 # Uber System Design: Global Ride-Hailing Platform
 
-Uber is the world's largest ride-hailing platform connecting millions of riders with drivers across 900+ cities globally. This document provides a comprehensive system design for building an Uber-like platform that handles real-time location tracking, intelligent matching algorithms, dynamic pricing, payment processing, and global scalability.
+Uber is the world's largest ride-hailing platform connecting millions of riders with drivers across more than 10,000 cities globally. This document provides a comprehensive system design for building an Uber-like platform that handles real-time location tracking, intelligent matching algorithms, dynamic pricing, payment processing, and global scalability.
 
 ## 🎯 Requirements & Scale
 
@@ -27,16 +27,17 @@ Uber is the world's largest ride-hailing platform connecting millions of riders 
 ```
 Users: 100M active (80M riders, 20M drivers)
 - Daily trips: 15M trips/day (173 trips/second)
-- Location updates: 20M drivers × 4 updates/min = 1.3M updates/sec
-- Concurrent rides: ~500K rides at peak
+- Online drivers at peak: ~2M (assume ~10% of the 20M; most drivers are offline at any moment)
+- Location updates: 2M online drivers × 4 updates/min = 8M/min ≈ 133K updates/sec
+- Concurrent rides: ~500K rides at peak (idle online drivers still send updates)
 - Payment transactions: 15M/day = 173 TPS
 
 Storage:
 - User profiles: 100M × 2KB = 200GB
 - Trip records: 15M/day × 1KB × 365 = 5.5TB/year
-- Location data: 1.3M/sec × 100 bytes × 86400 = 11TB/day
+- Location data: 133K/sec × 100 bytes × 86400 ≈ 1.15TB/day (upper bound, using the peak rate all day)
 - Maps & routing: 100TB (global map data)
-- Total: ~40TB/year + 4PB location data
+- Total: ~100TB map data + ~6TB/year profiles and trips + ~420TB/year location history (1.15TB × 365)
 ```
 
 ## 🏗️ High-Level Architecture
@@ -918,7 +919,7 @@ class LocationDataOptimizer:
             geohash = self.calculate_geohash(
                 driver_update['latitude'], 
                 driver_update['longitude'],
-                precision=9  # ~4.8km x 4.8km precision
+                precision=9  # ~4.8m x 4.8m cells
             )
             
             # Index by geohash for fast proximity searches

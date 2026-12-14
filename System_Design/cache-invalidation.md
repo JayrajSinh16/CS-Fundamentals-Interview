@@ -985,4 +985,4 @@ if __name__ == "__main__":
 
 ---
 
-**Key Takeaway**: Cache invalidation requires careful balance between consistency and performance. TTL-based strategies provide simple time-based expiration, event-driven approaches offer real-time consistency, and version-based methods enable optimistic updates. The choice depends on consistency requirements, system complexity, and performance goals. Combining multiple strategies often provides the best results.
+**Key Takeaway**: Cache invalidation requires careful balance between consistency and performance. TTL-based strategies provide simple time-based expiration, event-driven approaches invalidate soon after each change but remain asynchronous, so a short staleness window is still possible, and version-based methods enable optimistic updates. The choice depends on consistency requirements, system complexity, and performance goals. Combining multiple strategies often provides the best results.

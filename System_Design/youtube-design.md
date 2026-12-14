@@ -40,9 +40,9 @@ Design YouTube that supports:
 Total Users: 2.7B
 Daily Active Users: 2B
 Videos uploaded per day: 720K hours = 500 hours/minute
-Average video size: 1GB/hour (before compression)
+Average video size: 1GB/hour (uploaded originals, already encoded)
 Daily upload volume: 720TB
-Average concurrent viewers: 1B
+Average concurrent viewers: 1B hours watched/day ÷ 24 hours ≈ 42M
 ```
 
 ### Storage Requirements
@@ -57,20 +57,20 @@ Total storage needed (10 years): 5EB
 
 ### Bandwidth Requirements
 ```
-Peak concurrent streams: 1B users
+Peak concurrent streams: ~100M (assume ~2.5× the 42M average)
 Average bitrate per stream: 2 Mbps
-Peak bandwidth: 1B × 2 Mbps = 2 Petabits/second
+Peak bandwidth: 100M × 2 Mbps = 200 Terabits/second
 
 Daily data transfer: 
-- Video serving: 100PB/day
-- Video uploads: 3PB/day
+- Video serving: 1B hours × 3,600s × 2 Mbps ≈ 900PB/day
+- Video uploads: 720TB/day
 ```
 
 ## 🏗️ High-Level Architecture
 
 ```mermaid
 graph TB
-    A[Users/Clients] --> B[Global CDN<br/>CloudFlare/Akamai]
+    A[Users/Clients] --> B[Global CDN<br/>Google Global Cache]
     B --> C[Load Balancer]
     C --> D[API Gateway]
     
@@ -682,7 +682,7 @@ class ThumbnailOptimizer:
 
 ### Infrastructure
 - **Video Storage**: Google Cloud Storage, distributed globally
-- **CDN**: YouTube's proprietary CDN with 1000+ edge locations
+- **CDN**: Google's own CDN (Google Global Cache) with 1000+ edge locations
 - **Database**: Google Spanner (globally distributed SQL)
 - **Search**: Elasticsearch with custom ranking algorithms
 - **ML Platform**: TensorFlow, custom recommendation models

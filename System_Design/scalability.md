@@ -193,9 +193,9 @@ sequenceDiagram
 ### Netflix Scaling Journey
 
 1. **2000s**: Monolithic application on single servers
-2. **2008**: Move to AWS, vertical scaling
-3. **2012**: Microservices migration begins
-4. **2020**: 15,000+ microservices, global CDN
+2. **2008**: A major database corruption pushes Netflix to leave vertically scaled single points of failure and move to AWS
+3. **2009 onward**: Microservices migration begins alongside the cloud move, which finished in 2016
+4. **2020**: Large microservices architecture, global CDN
 
 ```mermaid
 graph TD
@@ -217,7 +217,7 @@ graph TD
 - **32 engineers** handling **450 million users**
 - **Erlang/OTP** for massive concurrency
 - **FreeBSD** with custom kernel optimizations
-- **10 million+ concurrent connections** per server
+- **2 million+ concurrent connections** per server (2012)
 
 ## ⚖️ Trade-offs
 

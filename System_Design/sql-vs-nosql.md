@@ -30,7 +30,7 @@ graph TD
 - **Schema-based**: Predefined structure with tables, rows, columns
 - **SQL Language**: Standardized query language
 - **Relationships**: Foreign keys and joins
-- **Vertical Scaling**: Scale up with more powerful hardware
+- **Mostly Vertical Scaling**: Scale up with more powerful hardware; scaling out takes read replicas, sharding or a distributed SQL database
 
 ### ACID Properties Deep Dive
 
@@ -254,11 +254,11 @@ RETURN fof.name
 
 | Aspect | SQL | NoSQL |
 |--------|-----|-------|
-| **Scalability** | Vertical (Scale Up) | Horizontal (Scale Out) |
-| **Consistency** | Strong (ACID) | Eventual (BASE) |
+| **Scalability** | Mainly vertical; scale out via read replicas, sharding or distributed SQL | Horizontal (Scale Out) built in |
+| **Consistency** | Strong on the primary; async replicas can lag | Varies: often eventual or tunable by default, with strong options in many stores |
 | **Schema** | Fixed, Rigid | Flexible, Dynamic |
 | **Queries** | Complex Joins, SQL | Simple Queries, API calls |
-| **Transactions** | Full ACID support | Limited transaction support |
+| **Transactions** | Full ACID support | Varies: often single-record only; some (e.g. MongoDB, DynamoDB) support multi-record ACID transactions |
 | **Data Integrity** | High (Foreign keys) | Application-level |
 
 ### CAP Theorem Application
@@ -321,9 +321,9 @@ graph TD
 ```mermaid
 graph TD
     A[Facebook Data Strategy] --> B[MySQL<br/>User profiles, relationships]
-    A --> C[Cassandra<br/>Messages, feeds]
+    A --> C["HBase, later MySQL (MyRocks)<br/>Messages"]
     A --> D[Memcached<br/>Caching layer]
-    A --> E[Graph Database<br/>Social connections]
+    A --> E[TAO graph store on MySQL<br/>Social connections]
     
     style B fill:#87CEEB
     style C fill:#DDA0DD
@@ -333,9 +333,11 @@ graph TD
 
 ## 📊 Performance Benchmarks
 
+The numbers below are illustrative assumptions, not measured results. Real throughput depends on hardware, schema, indexes, data size and configuration and can differ by orders of magnitude, so don't compare engines on these figures; benchmark your own workload (for example with sysbench or YCSB).
+
 ### Read Performance
 ```
-Benchmark: 1M records, simple queries
+Illustrative numbers: 1M records, simple queries
 
 MySQL: 
 - Simple SELECT: 1,000 QPS
@@ -356,7 +358,7 @@ Cassandra:
 
 ### Write Performance
 ```
-Benchmark: Insert operations
+Illustrative numbers: insert operations
 
 MySQL:
 - Single INSERT: 5,000 QPS
@@ -430,8 +432,8 @@ flowchart TD
     G -->|High| H[NoSQL]
     G -->|Low| I[SQL]
     
-    J{Consistency?} --> K[Strong: SQL]
-    J --> L[Eventual: NoSQL]
+    J{Consistency?} --> K[Strong: SQL, or NoSQL with strong-consistency options]
+    J --> L[Eventual OK: AP NoSQL stores also fit]
     
     M{Query Complexity?} --> N[Complex: SQL]
     M --> O[Simple: NoSQL]
@@ -443,7 +445,7 @@ flowchart TD
 |----------|---------------|---------|
 | **Financial Systems** | SQL | PostgreSQL |
 | **Content Management** | Document | MongoDB |
-| **Real-time Analytics** | Column-family | Cassandra |
+| **Real-time Analytics** | Columnar OLAP | ClickHouse, Apache Druid |
 | **Caching** | Key-value | Redis |
 | **Social Networks** | Graph | Neo4j |
 | **IoT/Time Series** | Time-series | InfluxDB |

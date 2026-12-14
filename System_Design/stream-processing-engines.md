@@ -1,6 +1,6 @@
 # Stream Processing Engines: Apache Flink, Storm, and Spark Streaming
 
-Stream processing engines are the core infrastructure for processing continuous data streams in real-time. This document provides comprehensive implementations and comparisons of major stream processing engines including Apache Flink, Apache Storm, and Spark Streaming, with practical examples and production-ready code.
+Stream processing engines are the core infrastructure for processing continuous data streams in real-time. This document provides comprehensive implementations and comparisons of major stream processing engines including Apache Flink, Apache Storm, and Spark Streaming, with practical examples and production-ready code. The Spark examples model the original DStream-based Spark Streaming API, which is now a legacy project that no longer gets updates; new Spark jobs use Structured Streaming.
 
 ## 🌊 Stream Processing Engine Architecture
 
@@ -31,7 +31,7 @@ graph TB
         STORM_ZOOKEEPER[ZooKeeper]
     end
     
-    subgraph "Spark Streaming Architecture"
+    subgraph "Spark Streaming Architecture (legacy DStream API)"
         SPARK_DRIVER[Driver Program]
         SPARK_EXECUTORS[Executors]
         SPARK_RECEIVER[Receivers]
@@ -77,7 +77,7 @@ graph TB
     
     FLINK_CHECKPOINT --> EXACTLY_ONCE
     STORM_BOLTS --> AT_LEAST_ONCE
-    SPARK_BATCH --> AT_MOST_ONCE
+    SPARK_BATCH -->|"checkpoints + replayable source"| EXACTLY_ONCE
     
     EXACTLY_ONCE --> DATABASES_OUT
     AT_LEAST_ONCE --> FILESYSTEMS
@@ -640,7 +640,7 @@ class StormStreamEngine:
         }
 
 class SparkStreamingEngine:
-    """Spark Streaming-inspired micro-batch processing engine"""
+    """Spark Streaming-inspired micro-batch processing engine (models the legacy DStream API)"""
     
     def __init__(self, app_name: str, batch_duration: float = 1.0):
         self.app_name = app_name
@@ -1104,10 +1104,10 @@ async def demo_stream_processing_engines():
         ["Processing Model", "Event-by-event", "Event-by-event", "Micro-batch"],
         ["Latency", "Ultra-low (ms)", "Low (ms)", "Medium (100ms-1s)"],
         ["Throughput", "High", "Medium", "Very High"],
-        ["Fault Tolerance", "Exactly-once", "At-least-once", "At-most-once"],
+        ["Fault Tolerance", "Exactly-once", "At-least-once", "Exactly-once (replayable source + idempotent/transactional sink)"],
         ["State Management", "Built-in", "Manual", "Limited"],
         ["Window Operations", "Advanced", "Manual", "Basic"],
-        ["Backpressure", "Automatic", "Manual", "Limited"],
+        ["Backpressure", "Automatic", "Automatic (since 1.0)", "Limited"],
         ["Memory Usage", "Medium", "Low", "High"],
         ["Learning Curve", "Medium", "High", "Low"]
     ]
@@ -1131,7 +1131,7 @@ async def demo_stream_processing_engines():
     for use_case, recommendation in use_cases:
         print(f"   {use_case}: {recommendation}")
     
-    print("\n6. Performance Characteristics:")
+    print("\n6. Performance Characteristics (illustrative numbers, not benchmarks; real figures depend on hardware, job and configuration):")
     
     performance_data = {
         'Flink': {'latency_ms': 5, 'throughput_kps': 500, 'memory_gb': 2},
@@ -1143,7 +1143,7 @@ async def demo_stream_processing_engines():
         print(f"   {engine}:")
         print(f"     Latency: {metrics['latency_ms']}ms")
         print(f"     Throughput: {metrics['throughput_kps']}k records/sec")
-        print(f"     Memory: {metrics['memory_gb']}GB typical")
+        print(f"     Memory: {metrics['memory_gb']}GB")
     
     print("\n✅ Stream Processing Engines Demo Complete!")
     
@@ -1185,7 +1185,7 @@ if __name__ == "__main__":
 **Key Features:**
 - **Apache Flink**: Event-driven processing with exactly-once guarantees, checkpointing, and advanced state management
 - **Apache Storm**: Real-time tuple processing with guaranteed message processing and flexible topologies
-- **Spark Streaming**: Micro-batch processing with high throughput and integration with Spark ecosystem
+- **Spark Streaming**: Micro-batch processing with high throughput and integration with Spark ecosystem (legacy DStream API; Structured Streaming is the current Spark streaming engine)
 - **Comprehensive Comparison**: Performance characteristics, use cases, and implementation trade-offs
 - **Production Ready**: Fault tolerance, metrics, backpressure handling, and operational features
 

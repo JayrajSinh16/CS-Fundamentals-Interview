@@ -105,8 +105,8 @@ import requests
 from urllib.parse import urlparse, parse_qs
 
 class AttackType(Enum):
-    VOLUMETRIC = "volumetric"  # High-volume attacks
-    PROTOCOL = "protocol"      # TCP SYN, UDP floods
+    VOLUMETRIC = "volumetric"  # High-volume attacks, e.g. UDP floods
+    PROTOCOL = "protocol"      # State exhaustion, e.g. TCP SYN floods
     APPLICATION = "application"  # HTTP floods, Slowloris
     REFLECTION = "reflection"   # DNS/NTP amplification
     BOTNET = "botnet"          # Coordinated botnet attack

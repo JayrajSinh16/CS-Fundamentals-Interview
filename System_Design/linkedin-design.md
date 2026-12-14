@@ -1,6 +1,6 @@
 # LinkedIn System Design: Professional Networking Platform
 
-LinkedIn is the world's largest professional networking platform with over 900 million users across 200+ countries. This document provides a comprehensive system design for building a LinkedIn-like platform that handles professional profiles, connections, job postings, content feeds, messaging, and career recommendations at massive scale.
+LinkedIn is the world's largest professional networking platform with over 1 billion members across 200+ countries and territories. This document provides a comprehensive system design for building a LinkedIn-like platform that handles professional profiles, connections, job postings, content feeds, messaging, and career recommendations at massive scale.
 
 ## 🎯 Requirements & Scale
 
@@ -15,7 +15,7 @@ LinkedIn is the world's largest professional networking platform with over 900 m
 - **Recommendations**: Job recommendations, connection suggestions, skill endorsements
 
 ### Non-Functional Requirements
-- **Scale**: 900M+ users, 60M+ daily active users
+- **Scale**: 1B+ members, 60M+ daily active users
 - **Availability**: 99.9% uptime (professional platform requirement)
 - **Consistency**: Strong consistency for connections, eventual consistency for feeds
 - **Performance**: <200ms for profile loads, <1s for search results
@@ -23,7 +23,7 @@ LinkedIn is the world's largest professional networking platform with over 900 m
 
 ### Scale Estimations
 ```
-Users: 900M total, 60M DAU
+Users: 1B total, 60M DAU
 - Profile views: 60M DAU × 20 views/day = 1.2B views/day
 - Connection requests: 60M DAU × 5 requests/day = 300M/day
 - Posts: 60M DAU × 0.5 posts/day = 30M posts/day
@@ -31,7 +31,7 @@ Users: 900M total, 60M DAU
 - Job applications: 60M DAU × 0.1 applications/day = 6M/day
 
 Storage:
-- User profiles: 900M × 5KB = 4.5TB
+- User profiles: 1B × 5KB = 5TB
 - Posts & content: 30M/day × 2KB × 365 = 22TB/year
 - Messages: 600M/day × 1KB × 365 = 219TB/year
 - Media (photos, documents): 50TB/year

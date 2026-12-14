@@ -6,7 +6,7 @@ Design a real-time messaging platform like WhatsApp that supports billions of us
 
 Design WhatsApp that supports:
 - Real-time messaging between users
-- Group chats with up to 256 members
+- Group chats with up to 1,024 members
 - Media sharing (images, videos, documents)
 - Voice and video calls
 - Status updates (Stories)
@@ -17,7 +17,7 @@ Design WhatsApp that supports:
 
 ### Functional Requirements
 - **1-to-1 Messaging**: Private conversations between users
-- **Group Messaging**: Groups with up to 256 members
+- **Group Messaging**: Groups with up to 1,024 members
 - **Media Sharing**: Photos, videos, documents, voice messages
 - **Real-time Delivery**: Messages delivered instantly
 - **Message Status**: Sent, delivered, read indicators
@@ -26,7 +26,7 @@ Design WhatsApp that supports:
 - **Push Notifications**: Notify users of new messages
 
 ### Non-Functional Requirements
-- **Scale**: 2+ billion users, 100 billion messages daily
+- **Scale**: 2+ billion users, ~75 billion messages daily (see estimate below)
 - **Latency**: <100ms message delivery
 - **Availability**: 99.99% uptime
 - **Security**: End-to-end encryption
@@ -64,9 +64,10 @@ With compression and deduplication: ~1EB/year
 
 ### Bandwidth Requirements
 ```
-Peak messages: 1M messages/second
-Average message size: 2KB
-Peak bandwidth: 2GB/second
+Average messages: 75B / 86,400s ≈ 870K messages/second
+Peak messages (assume ~2× average): ~1.7M messages/second
+Average message size: 2KB (encrypted envelope + metadata; media bytes go via the Media Service)
+Peak bandwidth: 1.7M × 2KB ≈ 3.4GB/second
 ```
 
 ## 🏗️ High-Level Architecture
@@ -220,11 +221,12 @@ sequenceDiagram
     participant NS as Notification Service
     participant B as User B
     
-    A->>WS: Send Message
+    Note over A: Encrypt content on device
+    A->>WS: Send Encrypted Message
     WS->>MS: Process Message
     
     Note over MS: Generate message_id
-    Note over MS: Encrypt content
+    Note over MS: Handles ciphertext only
     
     MS->>DB: Store Message
     MS->>Q: Queue for Delivery
@@ -254,12 +256,13 @@ sequenceDiagram
     participant M2 as Member 2
     participant MN as Member N
     
+    Note over U: Encrypt once with Sender Key
     U->>MS: Send Group Message
     MS->>GS: Get Group Members
     GS->>MS: Return Member List
     
     Note over MS: Create message copies
-    Note over MS: Encrypt for each member
+    Note over MS: Same ciphertext for each member
     
     MS->>Q: Queue Multiple Deliveries
     
@@ -375,7 +378,7 @@ graph TD
 ```mermaid
 stateDiagram-v2
     [*] --> Sent
-    Sent --> Delivered : Received by server
+    Sent --> Delivered : Received by recipient device
     Delivered --> Read : Opened by recipient
     
     Sent --> Failed : Network error
@@ -445,6 +448,7 @@ sequenceDiagram
     participant CDN as CDN
     participant R as Recipient
     
+    Note over U: Compress, make thumbnail, encrypt with random key
     U->>API: Upload Media Request
     API->>MS: Generate Upload URL
     MS->>S3: Get Presigned URL
@@ -452,24 +456,25 @@ sequenceDiagram
     MS->>API: Upload URL + media_id
     API->>U: Upload URL
     
-    U->>S3: Upload Media Directly
+    U->>S3: Upload Encrypted Media Directly
     S3->>MS: Upload Complete Webhook
     
-    Note over MS: Generate thumbnails
-    Note over MS: Compress media
+    Note over MS: Stores encrypted blob only
+    Note over MS: Cannot thumbnail or recompress it
     
     MS->>CDN: Distribute to Edge Servers
     MS->>API: Media Ready
     
     Note over U: Send message with media_id
-    U->>R: Message with media reference
-    R->>CDN: Download Media
+    U->>R: E2EE message with media_id + key
+    R->>CDN: Download Encrypted Media
+    Note over R: Decrypt with key from message
 ```
 
 ### Media Storage Optimization
 ```mermaid
 graph TD
-    A[Original Media] --> B[Processing Pipeline]
+    A[Original Media] --> B["On-device Processing (before encryption)"]
     B --> C[Multiple Formats]
     
     C --> D[Thumbnail: 150x150]
