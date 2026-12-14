@@ -274,7 +274,7 @@ import time
 
 # Define custom metrics
 user_login_counter = Counter('user_logins_total', 'Total user logins')
-request_duration = Histogram('request_duration_seconds', 'Request duration')
+request_duration = Histogram('request_duration_seconds', 'Request duration', ['endpoint'])
 active_users = Gauge('active_users', 'Number of active users')
 database_connections = Gauge('database_connections', 'Database connection pool')
 
@@ -343,7 +343,7 @@ groups:
   - name: slo_alerts
     rules:
       - alert: HighErrorRate
-        expr: rate(http_requests_total{status=~"5.."}[5m]) / rate(http_requests_total[5m]) > 0.01
+        expr: sum(rate(http_requests_total{status=~"5.."}[5m])) / sum(rate(http_requests_total[5m])) > 0.01
         for: 2m
         labels:
           severity: critical

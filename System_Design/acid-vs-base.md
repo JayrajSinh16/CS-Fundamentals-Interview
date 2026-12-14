@@ -1058,20 +1058,22 @@ class EventualConsistencyManager:
     
     async def _read_strong_consistent(self, key: str) -> Optional[Any]:
         """Read with strong consistency (quorum read)"""
-        # Query majority of nodes
-        quorum_size = len(self.peers) // 2 + 1
+        # Query a majority of the cluster (peers plus this node). This only
+        # gives strong consistency if writes also reach a quorum (R + W > N);
+        # write() above stores locally and propagates asynchronously (W = 1).
+        quorum_size = (len(self.peers) + 1) // 2 + 1
         responses = []
         
-        # Add local response
+        # Add local response (this node counts toward the quorum even without a copy)
         local_data = self.data_store.get(key)
         if local_data:
             responses.append(local_data)
         
-        # Query peers
+        # Query peers: one entry per peer that answered, None if it has no copy
         peer_responses = await self._query_peers_for_key(key, quorum_size - 1)
-        responses.extend(peer_responses)
+        responses.extend(d for d in peer_responses if d is not None)
         
-        if len(responses) >= quorum_size:
+        if 1 + len(peer_responses) >= quorum_size and responses:
             # Return most recent version
             latest_data = max(responses, key=lambda d: d.version)
             return latest_data.value
@@ -1193,8 +1195,8 @@ class EventualConsistencyManager:
         # In real implementation, this would use network communication
         pass
     
-    async def _query_peers_for_key(self, key: str, count: int) -> List[EventuallyConsistentData]:
-        """Query peers for specific key"""
+    async def _query_peers_for_key(self, key: str, count: int) -> List[Optional[EventuallyConsistentData]]:
+        """Query peers for specific key; returns one entry per responding peer"""
         # In real implementation, this would query actual peers
         return []
     

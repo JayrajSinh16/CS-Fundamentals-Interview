@@ -344,20 +344,19 @@ CREATE TABLE user_skills (
 
 ### Connection Schema
 ```sql
--- Connections graph
+-- Connections graph: each row is a direct (1st-degree) connection.
+-- 2nd- and 3rd-degree relationships are computed by traversing these edges, not stored.
 CREATE TABLE connections (
     connection_id BIGINT PRIMARY KEY,
     user_id BIGINT NOT NULL,
     connected_user_id BIGINT NOT NULL,
-    connection_type ENUM('first_degree', 'second_degree', 'third_degree'),
     connected_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     status ENUM('pending', 'accepted', 'declined', 'blocked') DEFAULT 'accepted',
     FOREIGN KEY (user_id) REFERENCES users(user_id),
     FOREIGN KEY (connected_user_id) REFERENCES users(user_id),
     UNIQUE KEY unique_connection (user_id, connected_user_id),
     INDEX idx_user_connections (user_id, status),
-    INDEX idx_connected_user (connected_user_id, status),
-    INDEX idx_connection_type (connection_type)
+    INDEX idx_connected_user (connected_user_id, status)
 );
 
 -- Connection requests
@@ -768,19 +767,41 @@ class LinkedInCacheManager:
         ]
         
         for pattern in patterns:
-            keys = self.redis_client.keys(pattern)
-            if keys:
-                self.redis_client.delete(*keys)
+            # SCAN walks the keyspace in small steps; KEYS would block Redis while it reads every key
+            batch = []
+            for key in self.redis_client.scan_iter(match=pattern, count=1000):
+                batch.append(key)
+                if len(batch) >= 500:
+                    self.redis_client.delete(*batch)
+                    batch.clear()
+            if batch:
+                self.redis_client.delete(*batch)
 ```
 
 ### Database Sharding Strategy
 ```python
+import bisect
+import hashlib
+
 class LinkedInShardingStrategy:
     def __init__(self):
         self.shard_count = 64
         self.user_shards = self._setup_user_shards()
         self.content_shards = self._setup_content_shards()
         self.graph_shards = self._setup_graph_shards()
+        self.graph_ring = self._build_hash_ring(len(self.graph_shards))
+    
+    @staticmethod
+    def _hash(value):
+        return int(hashlib.md5(str(value).encode()).hexdigest(), 16)
+    
+    def _build_hash_ring(self, shard_count, virtual_nodes=100):
+        """Place virtual nodes for every shard on a sorted hash ring"""
+        return sorted(
+            (self._hash(f"shard-{shard_id}-vnode-{v}"), shard_id)
+            for shard_id in range(shard_count)
+            for v in range(virtual_nodes)
+        )
     
     def get_user_shard(self, user_id):
         """Get user data shard based on user ID"""
@@ -794,9 +815,10 @@ class LinkedInShardingStrategy:
     
     def get_connection_shard(self, user_id):
         """Get connection graph shard"""
-        # Use consistent hashing for graph data
-        shard_id = self._consistent_hash(user_id) % self.shard_count
-        return self.graph_shards[shard_id]
+        # Consistent hashing: the first virtual node clockwise from the user's hash owns the user,
+        # so adding a shard moves only about 1/N of users (hash % shard_count would move most)
+        index = bisect.bisect(self.graph_ring, (self._hash(user_id),)) % len(self.graph_ring)
+        return self.graph_shards[self.graph_ring[index][1]]
     
     def execute_cross_shard_query(self, user_ids, query_func):
         """Execute query across multiple shards"""

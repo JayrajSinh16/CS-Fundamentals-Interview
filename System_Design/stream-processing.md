@@ -649,6 +649,15 @@ class StreamProcessor:
 class ComplexEventProcessor:
     """Complex Event Processing (CEP) engine"""
     
+    COMPARISON_OPERATORS = {
+        'gt': lambda actual, bound: actual > bound,
+        'gte': lambda actual, bound: actual >= bound,
+        'lt': lambda actual, bound: actual < bound,
+        'lte': lambda actual, bound: actual <= bound,
+        'eq': lambda actual, bound: actual == bound,
+        'ne': lambda actual, bound: actual != bound,
+    }
+    
     def __init__(self):
         self.patterns: Dict[str, Dict] = {}
         self.event_buffer: deque = deque(maxlen=10000)
@@ -743,7 +752,14 @@ class ComplexEventProcessor:
                 if event.event_type != expected_value:
                     return False
             elif field in event.data:
-                if event.data[field] != expected_value:
+                if isinstance(expected_value, dict):
+                    # Comparison operators, e.g. {'amount': {'gt': 1000}}
+                    for op, bound in expected_value.items():
+                        if op not in self.COMPARISON_OPERATORS:
+                            raise ValueError(f"Unsupported operator: {op}")
+                        if not self.COMPARISON_OPERATORS[op](event.data[field], bound):
+                            return False
+                elif event.data[field] != expected_value:
                     return False
             else:
                 return False

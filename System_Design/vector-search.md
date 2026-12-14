@@ -81,7 +81,9 @@ graph TB
 ```python
 import asyncio
 import numpy as np
+import hashlib
 import json
+import os
 import time
 import uuid
 import pickle
@@ -95,7 +97,7 @@ from concurrent.futures import ThreadPoolExecutor
 import threading
 import faiss
 import requests
-from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.feature_extraction.text import HashingVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 from sentence_transformers import SentenceTransformer
 import torch
@@ -180,7 +182,7 @@ class SentenceTransformerEmbedder(TextEmbedder):
     async def encode(self, texts: Union[str, List[str]]) -> np.ndarray:
         """Encode texts using sentence transformer"""
         if self.model is None:
-            # Fallback to simple TF-IDF if model not available
+            # Fallback to hashed bag-of-words if model not available
             return await self._fallback_encode(texts)
         
         if isinstance(texts, str):
@@ -196,18 +198,16 @@ class SentenceTransformerEmbedder(TextEmbedder):
         return embeddings
     
     async def _fallback_encode(self, texts: Union[str, List[str]]) -> np.ndarray:
-        """Fallback TF-IDF encoding"""
+        """Fallback hashed bag-of-words encoding"""
         if isinstance(texts, str):
             texts = [texts]
         
-        # Simple TF-IDF vectorization as fallback
-        vectorizer = TfidfVectorizer(max_features=self._dimension, stop_words='english')
-        
-        try:
-            vectors = vectorizer.fit_transform(texts).toarray()
-        except ValueError:
-            # Handle case where texts are too short
-            vectors = np.random.normal(0, 0.1, (len(texts), self._dimension))
+        # Stateless hashing gives every call (documents and queries) the same
+        # feature space and dimension; refitting a TF-IDF vocabulary per call would not
+        vectorizer = HashingVectorizer(
+            n_features=self._dimension, stop_words='english', alternate_sign=False
+        )
+        vectors = vectorizer.transform(texts).toarray()
         
         return vectors
     
@@ -232,10 +232,10 @@ class OpenAIEmbedder(TextEmbedder):
         # For demo purposes, generate random embeddings
         embeddings = []
         for text in texts:
-            # Generate deterministic "embeddings" based on text hash
-            text_hash = hash(text) % (2**32)
-            np.random.seed(text_hash)
-            embedding = np.random.normal(0, 1, self._dimension)
+            # Generate deterministic "embeddings" from a stable text hash
+            # (built-in hash() of a str changes between Python processes)
+            seed = int.from_bytes(hashlib.sha256(text.encode('utf-8')).digest()[:8], 'big')
+            embedding = np.random.default_rng(seed).normal(0, 1, self._dimension)
             embedding = embedding / np.linalg.norm(embedding)  # Normalize
             embeddings.append(embedding)
         
@@ -271,13 +271,15 @@ class FAISSIndex(VectorIndex):
         self.index_type = index_type
         
         # Create FAISS index
+        # Every index uses inner product on normalized vectors (= cosine similarity);
+        # IVF and HNSW default to L2 distance, where lower means more similar
         if index_type == "flat":
             self.index = faiss.IndexFlatIP(dimension)  # Inner product (cosine similarity)
         elif index_type == "ivf":
             quantizer = faiss.IndexFlatIP(dimension)
-            self.index = faiss.IndexIVFFlat(quantizer, dimension, 100)
+            self.index = faiss.IndexIVFFlat(quantizer, dimension, 100, faiss.METRIC_INNER_PRODUCT)
         elif index_type == "hnsw":
-            self.index = faiss.IndexHNSWFlat(dimension, 32)
+            self.index = faiss.IndexHNSWFlat(dimension, 32, faiss.METRIC_INNER_PRODUCT)
             self.index.hnsw.efConstruction = 200
             self.index.hnsw.efSearch = 50
         else:
@@ -482,8 +484,12 @@ class VectorSearchEngine:
     
     async def search(self, query: VectorSearchQuery) -> List[VectorSearchResult]:
         """Perform vector search"""
-        # Check cache
-        cache_key = f"{query.query_text}_{query.k}_{query.similarity_threshold}"
+        # Check cache (key covers every input that changes the results)
+        vector_key = hashlib.sha256(query.vector.tobytes()).hexdigest() if query.vector is not None else ""
+        cache_key = json.dumps(
+            [query.query_text, vector_key, query.k, query.similarity_threshold, query.filters],
+            sort_keys=True, default=str
+        )
         if cache_key in self.query_cache:
             self.stats['cache_hits'] += 1
             return self.query_cache[cache_key]
@@ -554,10 +560,14 @@ class VectorSearchEngine:
                 'metadata': result.metadata
             }
         
-        # Add keyword results
+        # Add keyword results, scaled to [0, 1] by the top keyword score so that
+        # unbounded scores such as BM25 are comparable with cosine similarity
+        max_keyword_score = max((kw.get('score', 0.0) for kw in keyword_results), default=0.0)
         for kw_result in keyword_results:
             doc_id = kw_result['doc_id']
             keyword_score = kw_result.get('score', 0.0)
+            if max_keyword_score > 0:
+                keyword_score /= max_keyword_score
             
             if doc_id in combined_results:
                 combined_results[doc_id]['keyword_score'] = keyword_score
@@ -661,8 +671,6 @@ class SemanticCodeSearch:
     
     async def index_code_repository(self, repo_path: str):
         """Index code files from repository"""
-        import os
-        
         code_extensions = {'.py', '.js', '.java', '.cpp', '.c', '.h'}
         
         for root, dirs, files in os.walk(repo_path):

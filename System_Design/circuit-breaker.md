@@ -65,7 +65,7 @@ class FailureType(Enum):
 @dataclass
 class CircuitBreakerConfig:
     """Configuration for circuit breaker"""
-    failure_threshold: int = 5
+    failure_rate_threshold: float = 0.5  # Fraction of calls in the window that failed
     recovery_timeout: float = 60.0
     success_threshold: int = 3
     timeout: float = 30.0
@@ -150,6 +150,7 @@ class CircuitBreaker:
         self.last_failure_time = 0
         self.consecutive_failures = 0
         self.consecutive_successes = 0
+        self.half_open_calls = 0  # Trial calls let through since entering HALF_OPEN
         
         # Call tracking
         self.sliding_window = SlidingWindowCounter(self.config.sliding_window_size)
@@ -194,10 +195,15 @@ class CircuitBreaker:
             # Check if recovery timeout has passed
             if time.time() - self.last_failure_time >= self.config.recovery_timeout:
                 self._transition_to_half_open()
+                self.half_open_calls = 1  # This call is the first trial call
                 return True
             return False
         else:  # HALF_OPEN
-            return True
+            # Let only a few trial calls through; the rest fail fast
+            if self.half_open_calls < self.config.success_threshold:
+                self.half_open_calls += 1
+                return True
+            return False
     
     def record_call(self, result: CallResult):
         """Record a call result"""
@@ -263,7 +269,7 @@ class CircuitBreaker:
                 )
                 
                 should_open = (
-                    failure_rate >= (self.config.failure_threshold / self.config.sliding_window_size) or
+                    failure_rate >= self.config.failure_rate_threshold or
                     slow_call_rate >= self.config.slow_call_rate_threshold
                 )
                 
@@ -285,6 +291,7 @@ class CircuitBreaker:
         old_state = self.state
         self.state = CircuitState.HALF_OPEN
         self.consecutive_successes = 0
+        self.half_open_calls = 0
         self.metrics['half_open_attempts'] += 1
         self.metrics['current_state'] = self.state.value
         
@@ -297,6 +304,7 @@ class CircuitBreaker:
         self.state = CircuitState.CLOSED
         self.consecutive_failures = 0
         self.consecutive_successes = 0
+        self.sliding_window.clear()  # Old failures must not reopen the circuit at once
         self.metrics['circuit_closes'] += 1
         self.metrics['current_state'] = self.state.value
         
@@ -662,7 +670,7 @@ class CircuitBreakerMonitor:
             'name': name,
             'state': breaker.get_state().value,
             'config': {
-                'failure_threshold': breaker.config.failure_threshold,
+                'failure_rate_threshold': breaker.config.failure_rate_threshold,
                 'recovery_timeout': breaker.config.recovery_timeout,
                 'success_threshold': breaker.config.success_threshold,
                 'timeout': breaker.config.timeout
@@ -786,7 +794,7 @@ async def demo_circuit_breaker():
     
     # Create circuit breaker with custom config
     config = CircuitBreakerConfig(
-        failure_threshold=3,
+        failure_rate_threshold=0.5,
         recovery_timeout=5.0,
         success_threshold=2,
         minimum_calls=5
@@ -855,7 +863,7 @@ async def demo_circuit_breaker():
     # Demo with decorator
     @circuit_breaker(
         "decorated-service",
-        config=CircuitBreakerConfig(failure_threshold=2, recovery_timeout=3.0),
+        config=CircuitBreakerConfig(failure_rate_threshold=0.5, recovery_timeout=3.0),
         fallback=lambda: {"fallback": True, "message": "Service unavailable"}
     )
     async def unreliable_service():
@@ -881,7 +889,7 @@ async def demo_circuit_breaker():
     # Create HTTP client with circuit breaker
     http_breaker = registry.get_circuit_breaker(
         "http-service",
-        CircuitBreakerConfig(failure_threshold=2, recovery_timeout=2.0)
+        CircuitBreakerConfig(failure_rate_threshold=0.5, recovery_timeout=2.0)
     )
     
     # Note: This would normally connect to a real service

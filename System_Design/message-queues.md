@@ -364,6 +364,7 @@ class MessageBroker:
 ```python
 import os
 import pickle
+import zlib
 from threading import Lock
 from typing import Iterator
 
@@ -456,7 +457,9 @@ class Topic:
         """Produce message to topic"""
         # Select partition
         if partition_key:
-            partition_id = hash(partition_key) % self.num_partitions
+            # Stable hash: Python's hash() of a str changes between processes,
+            # which would send the same key to different partitions after a restart
+            partition_id = zlib.crc32(partition_key.encode('utf-8')) % self.num_partitions
         else:
             partition_id = hash(str(time.time())) % self.num_partitions
         
@@ -704,6 +707,8 @@ class StreamProcessor:
 ### 1. Message Ordering and Partitioning
 
 ```python
+import zlib
+
 class OrderedMessageQueue:
     """Message queue that maintains order within partitions"""
     
@@ -720,7 +725,8 @@ class OrderedMessageQueue:
     
     def send_ordered_message(self, partition_key: str, message: Dict) -> Dict:
         """Send message to specific partition to maintain order"""
-        partition_id = hash(partition_key) % len(self.partitions)
+        # Stable hash (Python's hash() of a str differs between processes)
+        partition_id = zlib.crc32(partition_key.encode('utf-8')) % len(self.partitions)
         
         with self.partition_locks[partition_id]:
             sequence_number = self.sequence_numbers[partition_id]
@@ -772,11 +778,11 @@ class OrderedMessageQueue:
             return filtered_messages
 ```
 
-### 2. Exactly-Once Delivery
+### 2. Exactly-Once Processing (Idempotent Consumer)
 
 ```python
 class ExactlyOnceProcessor:
-    """Processor ensuring exactly-once message delivery"""
+    """Idempotent consumer: delivery is at-least-once, so skip message IDs already processed"""
     
     def __init__(self, processor_id: str):
         self.processor_id = processor_id
@@ -786,7 +792,7 @@ class ExactlyOnceProcessor:
     
     def process_message(self, message: Message, 
                        processor_func: Callable[[Dict], Any]) -> Any:
-        """Process message with exactly-once guarantee"""
+        """Skip redelivered duplicates (in production, record the ID and the effect in one transaction)"""
         message_id = message.id
         
         with self._lock:

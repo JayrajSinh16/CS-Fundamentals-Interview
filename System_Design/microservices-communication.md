@@ -307,10 +307,10 @@ class LoadBalancer:
         
         if self.strategy == "round_robin":
             return self._round_robin(healthy_instances)
-        elif self.strategy == "weighted_round_robin":
-            return self._weighted_round_robin(healthy_instances)
-        elif self.strategy == "least_connections":
-            return self._least_connections(healthy_instances)
+        elif self.strategy == "weighted_random":
+            return self._weighted_random(healthy_instances)
+        elif self.strategy == "least_load":
+            return self._least_load(healthy_instances)
         elif self.strategy == "random":
             return self._random(healthy_instances)
         elif self.strategy == "least_response_time":
@@ -326,8 +326,8 @@ class LoadBalancer:
             self._counters[service_name] += 1
             return instances[index]
     
-    def _weighted_round_robin(self, instances: List[ServiceInstance]) -> ServiceInstance:
-        """Weighted round robin based on inverse load"""
+    def _weighted_random(self, instances: List[ServiceInstance]) -> ServiceInstance:
+        """Weighted random selection, weighted by spare capacity (1 - load)"""
         weights = [(1.0 - inst.load) for inst in instances]
         total_weight = sum(weights)
         
@@ -344,8 +344,8 @@ class LoadBalancer:
         
         return instances[-1]
     
-    def _least_connections(self, instances: List[ServiceInstance]) -> ServiceInstance:
-        """Select instance with least connections (load)"""
+    def _least_load(self, instances: List[ServiceInstance]) -> ServiceInstance:
+        """Select instance with the lowest reported load (not a live connection count)"""
         return min(instances, key=lambda inst: inst.load)
     
     def _random(self, instances: List[ServiceInstance]) -> ServiceInstance:
@@ -1026,7 +1026,7 @@ if __name__ == "__main__":
 
 **Key Features:**
 - **Service Discovery**: Automatic service registration and health checking
-- **Load Balancing**: Multiple strategies (round-robin, weighted, least connections)
+- **Load Balancing**: Multiple strategies (round-robin, weighted random, least load, least response time)
 - **Circuit Breaker**: Fault tolerance and cascade failure prevention
 - **Multiple Patterns**: Sync/async, request-response, pub-sub, event-driven
 - **Resilience**: Retry logic, timeouts, dead letter queues

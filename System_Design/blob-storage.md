@@ -743,6 +743,7 @@ class CDNIntegration:
         self.storage_engine = storage_engine
         self.cdn_configs: Dict[str, CDNConfiguration] = {}
         self.edge_cache: Dict[str, Dict] = {}  # edge_location -> {blob_id: cached_data}
+        self.url_signing_key = os.urandom(32)  # Load from a secret manager in production
         
         # Statistics
         self.cdn_stats = {
@@ -791,15 +792,17 @@ class CDNIntegration:
             url = f"https://storage.example.com/{container}/{metadata.name}"
         
         if signed_url:
-            # Add signature (simplified)
+            # Add signature (simplified): sign the absolute expiry time that goes in
+            # the URL, so the server can recompute it and the expiry cannot be changed
             import hmac
+            expires_at = int(time.time()) + expires_in
             signature = hmac.new(
-                b"secret_key",
-                f"{url}:{expires_in}".encode(),
+                self.url_signing_key,
+                f"{url}:{expires_at}".encode(),
                 hashlib.sha256
             ).hexdigest()
             
-            url += f"?signature={signature}&expires={int(time.time()) + expires_in}"
+            url += f"?expires={expires_at}&signature={signature}"
         
         return url
     
@@ -836,7 +839,14 @@ class CDNIntegration:
         cdn_config = self.cdn_configs.get(container)
         
         if cdn_config and cdn_config.enabled and edge_location in cdn_config.edge_locations:
-            await self._cache_at_edge(blob_id, edge_location, metadata, data_iter, cdn_config.cache_ttl)
+            chunks = await self._cache_at_edge(blob_id, edge_location, metadata, data_iter, cdn_config.cache_ttl)
+            
+            # Caching consumed the origin iterator, so serve the cached chunks instead
+            async def origin_data_generator():
+                for chunk in chunks:
+                    yield chunk
+            
+            return metadata, origin_data_generator()
         
         return metadata, data_iter
     
@@ -845,8 +855,8 @@ class CDNIntegration:
                             edge_location: str, 
                             metadata: BlobMetadata,
                             data_iter: AsyncIterator[bytes],
-                            ttl: int):
-        """Cache blob data at edge location"""
+                            ttl: int) -> List[bytes]:
+        """Cache blob data at edge location and return the cached chunks"""
         
         chunks = []
         
@@ -864,6 +874,8 @@ class CDNIntegration:
             'cached_at': time.time(),
             'ttl': ttl
         }
+        
+        return chunks
     
     async def invalidate_edge_cache(self, blob_id: str, edge_location: Optional[str] = None):
         """Invalidate blob from edge cache"""

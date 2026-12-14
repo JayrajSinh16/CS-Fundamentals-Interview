@@ -64,6 +64,8 @@ A, then B within 10 seconds, then C within 5 seconds of B
 
 ```python
 import asyncio
+import ast
+import operator
 import time
 import re
 from typing import Dict, List, Any, Optional, Callable, Set
@@ -405,6 +407,13 @@ class CEPEngine:
 class RuleEngine:
     """Rule-based engine for complex conditions"""
     
+    COMPARISONS = {
+        ast.Eq: operator.eq, ast.NotEq: operator.ne,
+        ast.Lt: operator.lt, ast.LtE: operator.le,
+        ast.Gt: operator.gt, ast.GtE: operator.ge,
+        ast.In: lambda a, b: a in b, ast.NotIn: lambda a, b: a not in b,
+    }
+    
     def __init__(self):
         self.rules: Dict[str, Dict] = {}
     
@@ -417,19 +426,43 @@ class RuleEngine:
         }
     
     def _compile_condition(self, condition: str) -> Callable:
-        """Compile condition string to callable"""
-        # Simple condition compiler (extend for production use)
+        """Compile a condition such as "$amount > 1000 and $country != 'US'" to a callable.
+        
+        Walks a whitelist of AST nodes instead of calling eval(), so neither the
+        rule text nor values in the context can run arbitrary code.
+        """
+        tree = ast.parse(re.sub(r"\$(\w+)", r"\1", condition), mode="eval").body
+        
+        def evaluate_node(node: ast.AST, context: Dict[str, Any]) -> Any:
+            if isinstance(node, ast.BoolOp):
+                values = (evaluate_node(v, context) for v in node.values)
+                return all(values) if isinstance(node.op, ast.And) else any(values)
+            if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.Not, ast.USub)):
+                operand = evaluate_node(node.operand, context)
+                return (not operand) if isinstance(node.op, ast.Not) else -operand
+            if isinstance(node, ast.Compare):
+                left = evaluate_node(node.left, context)
+                for op, comparator in zip(node.ops, node.comparators):
+                    right = evaluate_node(comparator, context)
+                    if type(op) not in self.COMPARISONS:
+                        raise ValueError(f"Unsupported operator in rule: {condition}")
+                    if not self.COMPARISONS[type(op)](left, right):
+                        return False
+                    left = right
+                return True
+            if isinstance(node, ast.Name):
+                return context[node.id]  # $name refers to a context value
+            if isinstance(node, ast.Constant):
+                return node.value
+            if isinstance(node, (ast.Tuple, ast.List)):
+                return [evaluate_node(element, context) for element in node.elts]
+            raise ValueError(f"Unsupported expression in rule: {condition}")
+        
         def evaluate(context: Dict[str, Any]) -> bool:
             try:
-                # Replace variables with context values
-                expr = condition
-                for key, value in context.items():
-                    expr = expr.replace(f"${key}", str(value))
-                
-                # Evaluate expression
-                return eval(expr)
-            except:
-                return False
+                return bool(evaluate_node(tree, context))
+            except (KeyError, TypeError):
+                return False  # Missing field or incomparable types
         
         return evaluate
     
@@ -589,7 +622,7 @@ if __name__ == "__main__":
 ---
 
 **Key Features:**
-- **Multiple Pattern Types**: Sequence, conjunction, disjunction, negation, temporal
+- **Multiple Pattern Types**: Sequence, conjunction and negation matchers (disjunction and temporal are listed in `PatternType` but `add_pattern` rejects them)
 - **Real-time Processing**: Continuous event stream analysis
 - **Flexible Rules**: Condition-action rule engine
 - **Time Windows**: Configurable time constraints for patterns

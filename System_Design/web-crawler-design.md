@@ -173,6 +173,7 @@ public class UrlService {
     
     private static final String URL_QUEUE_KEY = "url_queue:";
     private static final String URL_PROCESSING_KEY = "url_processing:";
+    private static final int LOWEST_PRIORITY = 5; // priorities run from 1 (highest) to 5
     
     public void addUrls(List<String> urls, Integer priority, Integer depth) {
         List<Url> validUrls = new ArrayList<>();
@@ -219,19 +220,21 @@ public class UrlService {
     
     private Url getNextPoliteUrl(String workerId) {
         // Check different priority queues
-        for (int priority = 1; priority <= 5; priority++) {
+        for (int priority = 1; priority <= LOWEST_PRIORITY; priority++) {
             String queueKey = URL_QUEUE_KEY + priority;
             
-            while (true) {
-                String urlData = (String) redisTemplate.opsForList()
-                    .rightPop(queueKey, Duration.ofSeconds(1));
+            // Look at each queued URL at most once per call: re-queued URLs go back on the
+            // other end, so an unbounded loop would spin forever if no domain is ready
+            Long queueLength = redisTemplate.opsForList().size(queueKey);
+            for (long checked = 0; queueLength != null && checked < queueLength; checked++) {
+                String urlData = (String) redisTemplate.opsForList().rightPop(queueKey);
                 
                 if (urlData == null) break;
                 
                 Url url = parseUrlData(urlData);
                 
-                // Check politeness constraints
-                if (politenessManager.canCrawlDomain(url.getDomain())) {
+                // Check robots.txt for this URL's path and the politeness constraints
+                if (politenessManager.canCrawlDomain(url.getDomain(), robotsPath(url.getUrl()))) {
                     politenessManager.recordCrawlAttempt(url.getDomain());
                     return url;
                 } else {
@@ -242,6 +245,13 @@ public class UrlService {
         }
         
         return null;
+    }
+    
+    private String robotsPath(String urlStr) {
+        // robots.txt rules are matched against the URL's path and query
+        URI uri = URI.create(urlStr);
+        String path = (uri.getRawPath() == null || uri.getRawPath().isEmpty()) ? "/" : uri.getRawPath();
+        return uri.getRawQuery() == null ? path : path + "?" + uri.getRawQuery();
     }
     
     private boolean isDuplicate(String url) {
@@ -285,6 +295,7 @@ public class UrlService {
         
         if (urlOpt.isPresent()) {
             Url url = urlOpt.get();
+            politenessManager.releaseCrawlSlot(url.getDomain()); // the crawl of this URL has finished
             url.setStatus(status);
             url.setLastCrawled(LocalDateTime.now());
             url.setContentHash(contentHash);
@@ -295,7 +306,9 @@ public class UrlService {
                 
                 // Add extracted URLs for crawling
                 if (extractedUrls != null && !extractedUrls.isEmpty()) {
-                    addUrls(extractedUrls, url.getPriority() + 1, url.getDepth() + 1);
+                    // Cap at the lowest priority: queues above it are never read
+                    int childPriority = Math.min(url.getPriority() + 1, LOWEST_PRIORITY);
+                    addUrls(extractedUrls, childPriority, url.getDepth() + 1);
                 }
             } else if (status == CrawlStatus.FAILED) {
                 handleFailedUrl(url);
@@ -347,13 +360,13 @@ public class PolitenessManager {
     private RobotsTxtCache robotsTxtCache;
     
     private static final String DOMAIN_LAST_CRAWL_KEY = "domain_last_crawl:";
-    private static final String DOMAIN_CRAWL_COUNT_KEY = "domain_crawl_count:";
+    private static final String DOMAIN_IN_FLIGHT_KEY = "domain_in_flight:";
     private static final int DEFAULT_CRAWL_DELAY_SECONDS = 1;
     private static final int MAX_CONCURRENT_REQUESTS_PER_DOMAIN = 2;
     
-    public boolean canCrawlDomain(String domain) {
-        // Check robots.txt
-        if (!robotsTxtCache.isAllowed(domain, "/")) {
+    public boolean canCrawlDomain(String domain, String path) {
+        // Check robots.txt for this URL's path, not just the site root
+        if (!robotsTxtCache.isAllowed(domain, path)) {
             return false;
         }
         
@@ -362,8 +375,8 @@ public class PolitenessManager {
             return false;
         }
         
-        // Check concurrent request limit
-        if (!respectsConcurrencyLimit(domain)) {
+        // Claim a concurrent request slot; the caller releases it with releaseCrawlSlot
+        if (!tryAcquireCrawlSlot(domain)) {
             return false;
         }
         
@@ -372,12 +385,13 @@ public class PolitenessManager {
     
     public void recordCrawlAttempt(String domain) {
         String lastCrawlKey = DOMAIN_LAST_CRAWL_KEY + domain;
-        String countKey = DOMAIN_CRAWL_COUNT_KEY + domain;
         
         long currentTime = System.currentTimeMillis();
         redisTemplate.opsForValue().set(lastCrawlKey, currentTime);
-        redisTemplate.opsForValue().increment(countKey);
-        redisTemplate.expire(countKey, Duration.ofMinutes(1));
+    }
+    
+    public void releaseCrawlSlot(String domain) {
+        redisTemplate.opsForValue().decrement(DOMAIN_IN_FLIGHT_KEY + domain);
     }
     
     private boolean respectsCrawlDelay(String domain) {
@@ -397,15 +411,19 @@ public class PolitenessManager {
         return timeSinceLastCrawl >= (crawlDelay * 1000);
     }
     
-    private boolean respectsConcurrencyLimit(String domain) {
-        String countKey = DOMAIN_CRAWL_COUNT_KEY + domain;
-        Integer currentCount = (Integer) redisTemplate.opsForValue().get(countKey);
+    private boolean tryAcquireCrawlSlot(String domain) {
+        // The counter holds fetches in progress: INCR is atomic, so two workers cannot
+        // both take the last free slot, and releaseCrawlSlot decrements it when a fetch ends
+        String inFlightKey = DOMAIN_IN_FLIGHT_KEY + domain;
+        Long inFlight = redisTemplate.opsForValue().increment(inFlightKey);
+        redisTemplate.expire(inFlightKey, Duration.ofMinutes(10)); // resets slots leaked by crashed workers
         
-        if (currentCount == null) {
-            currentCount = 0;
+        if (inFlight != null && inFlight > MAX_CONCURRENT_REQUESTS_PER_DOMAIN) {
+            redisTemplate.opsForValue().decrement(inFlightKey);
+            return false;
         }
         
-        return currentCount < MAX_CONCURRENT_REQUESTS_PER_DOMAIN;
+        return true;
     }
 }
 ```
@@ -454,7 +472,9 @@ public class RobotsTxtCache {
             return cached;
         }
         
-        // Fetch robots.txt
+        // Fetch robots.txt (status handling follows RFC 9309)
+        RobotsTxt robotsTxt;
+        Duration cacheDuration = CACHE_DURATION;
         try {
             String robotsUrl = "https://" + domain + "/robots.txt";
             String content = webClient.get()
@@ -464,18 +484,27 @@ public class RobotsTxtCache {
                 .timeout(Duration.ofSeconds(5))
                 .block();
             
-            RobotsTxt robotsTxt = parseRobotsTxt(content);
+            robotsTxt = parseRobotsTxt(content != null ? content : "");
             
-            // Cache the result
-            redisTemplate.opsForValue().set(cacheKey, robotsTxt, CACHE_DURATION);
-            
-            return robotsTxt;
-            
+        } catch (WebClientResponseException e) {
+            if (e.getStatusCode().is4xxClientError()) {
+                // 4xx ("unavailable"): the crawler may access any URL on the site
+                robotsTxt = RobotsTxt.allowAll();
+            } else {
+                // 5xx ("unreachable"): assume complete disallow and try again soon
+                robotsTxt = RobotsTxt.disallowAll();
+                cacheDuration = Duration.ofMinutes(30);
+            }
         } catch (Exception e) {
-            // Cache null result to avoid repeated failures
-            redisTemplate.opsForValue().set(cacheKey, null, Duration.ofMinutes(30));
-            return null;
+            // Network error or timeout ("unreachable"): assume complete disallow and try again soon
+            robotsTxt = RobotsTxt.disallowAll();
+            cacheDuration = Duration.ofMinutes(30);
         }
+        
+        // Cache the result
+        redisTemplate.opsForValue().set(cacheKey, robotsTxt, cacheDuration);
+        
+        return robotsTxt;
     }
     
     private RobotsTxt parseRobotsTxt(String content) {
@@ -514,6 +543,16 @@ class RobotsTxt {
     private Map<String, List<String>> allowRules = new HashMap<>();
     private Map<String, Integer> crawlDelays = new HashMap<>();
     
+    static RobotsTxt allowAll() {
+        return new RobotsTxt(); // No rules: every path is allowed
+    }
+    
+    static RobotsTxt disallowAll() {
+        RobotsTxt robotsTxt = new RobotsTxt();
+        robotsTxt.addDisallowRule("*", "/");
+        return robotsTxt;
+    }
+    
     public void addDisallowRule(String userAgent, String path) {
         disallowRules.computeIfAbsent(userAgent, k -> new ArrayList<>()).add(path);
     }
@@ -527,38 +566,31 @@ class RobotsTxt {
     }
     
     public boolean isAllowed(String userAgent, String path) {
-        // Check specific user agent rules first
-        if (checkRules(userAgent, path)) {
-            return true;
-        }
-        
-        // Check wildcard rules
-        return checkRules("*", path);
+        // Use the group for this user agent if there is one, otherwise the "*" group
+        boolean hasOwnGroup = disallowRules.containsKey(userAgent) || allowRules.containsKey(userAgent);
+        return checkRules(hasOwnGroup ? userAgent : "*", path);
     }
     
     private boolean checkRules(String userAgent, String path) {
-        List<String> disallowed = disallowRules.get(userAgent);
-        List<String> allowed = allowRules.get(userAgent);
+        // RFC 9309: the longest matching rule wins, and Allow wins a tie.
+        // (This sketch matches plain prefixes; it does not handle the * and $ wildcards.)
+        int longestAllow = longestMatch(allowRules.get(userAgent), path);
+        int longestDisallow = longestMatch(disallowRules.get(userAgent), path);
         
-        // Check allow rules first (more specific)
-        if (allowed != null) {
-            for (String allowPattern : allowed) {
-                if (path.startsWith(allowPattern)) {
-                    return true;
+        return longestDisallow < 0 || longestAllow >= longestDisallow; // Default allow
+    }
+    
+    private int longestMatch(List<String> patterns, String path) {
+        int longest = -1;
+        if (patterns != null) {
+            for (String pattern : patterns) {
+                // An empty rule such as "Disallow:" matches nothing
+                if (!pattern.isEmpty() && path.startsWith(pattern)) {
+                    longest = Math.max(longest, pattern.length());
                 }
             }
         }
-        
-        // Check disallow rules
-        if (disallowed != null) {
-            for (String disallowPattern : disallowed) {
-                if (path.startsWith(disallowPattern)) {
-                    return false;
-                }
-            }
-        }
-        
-        return true; // Default allow
+        return longest;
     }
     
     public int getCrawlDelay(String userAgent) {
@@ -698,8 +730,7 @@ public class CrawlerWorker {
             
             if (result.isSuccessful()) {
                 // Parse content
-                ParsedContent parsed = parserService.parseContent(
-                    urlString, result.getContent(), result.getContentType());
+                ParsedContent parsed = parserService.parseContent(urlString, result);
                 
                 // Store content
                 String contentId = contentService.storeContent(

@@ -145,7 +145,8 @@ class APIGateway:
     def _find_route(self, path: str, method: str) -> Optional[Route]:
         """Find matching route for request"""
         for route in self.routes:
-            if route.method == method and route.compiled_pattern.match(path):
+            # route.method may list several methods, e.g. 'GET|POST'
+            if method in route.method.split('|') and route.compiled_pattern.match(path):
                 return route
         return None
     
@@ -575,18 +576,18 @@ class LoadBalancer:
         return instances[index]
     
     def _weighted_round_robin(self, instances: List[Dict], client_ip: str = None) -> Dict:
-        """Weighted round robin algorithm"""
+        """Smooth weighted round robin algorithm (as used by nginx)"""
         service_name = instances[0].get('service_name', 'default')
         
         if service_name not in self.weighted_round_robin_counters:
             self.weighted_round_robin_counters[service_name] = {
-                'current_weights': {},
-                'total_weight': 0
+                'current_weights': {}
             }
         
         counter = self.weighted_round_robin_counters[service_name]
+        total_weight = 0  # Sum of weights for this pick only, not a running total
         
-        # Initialize weights
+        # Add each instance's weight to its current weight
         for instance in instances:
             instance_id = instance['id']
             weight = instance.get('weight', 1)
@@ -595,14 +596,14 @@ class LoadBalancer:
                 counter['current_weights'][instance_id] = 0
             
             counter['current_weights'][instance_id] += weight
-            counter['total_weight'] += weight
+            total_weight += weight
         
         # Select instance with highest current weight
         selected_instance = max(instances, 
                                key=lambda x: counter['current_weights'][x['id']])
         
-        # Reduce selected instance's current weight
-        counter['current_weights'][selected_instance['id']] -= counter['total_weight']
+        # Reduce selected instance's current weight by the total weight
+        counter['current_weights'][selected_instance['id']] -= total_weight
         
         return selected_instance
     

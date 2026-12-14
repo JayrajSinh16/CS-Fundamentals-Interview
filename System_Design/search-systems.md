@@ -242,9 +242,8 @@ class InvertedIndex:
         self.total_docs -= 1
     
     def search_term(self, term: str) -> Dict[str, List[int]]:
-        """Search for a single term"""
-        processed_term = self.text_processor.stem(term.lower())
-        return dict(self.index.get(processed_term, {}))
+        """Look up a single term that has already been through process_text"""
+        return dict(self.index.get(term, {}))
     
     def search_phrase(self, phrase: str) -> Dict[str, List[int]]:
         """Search for an exact phrase"""
@@ -340,13 +339,13 @@ class SearchEngine:
     
     def search(self, query: SearchQuery) -> List[SearchResult]:
         """Execute search query"""
+        self.query_stats['total_queries'] += 1
+        
         # Check cache first
         cache_key = self._generate_cache_key(query)
         if cache_key in self.cache:
             self.query_stats['cache_hits'] += 1
             return self._apply_pagination(self.cache[cache_key], query)
-        
-        self.query_stats['total_queries'] += 1
         
         # Execute search based on query type
         if query.query_type == "phrase":

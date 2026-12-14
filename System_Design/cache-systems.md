@@ -693,15 +693,22 @@ class RedisCache:
         """Clear keys matching pattern"""
         try:
             full_pattern = f"{self.key_prefix}:{pattern}"
-            keys = self.client.keys(full_pattern)
+            deleted = 0
+            batch = []
             
-            if keys:
-                deleted = self.client.delete(*keys)
+            # SCAN walks the keyspace in small steps; KEYS would block Redis
+            for key in self.client.scan_iter(match=full_pattern, count=500):
+                batch.append(key)
+                if len(batch) >= 500:
+                    deleted += self.client.delete(*batch)
+                    batch = []
+            if batch:
+                deleted += self.client.delete(*batch)
+            
+            if deleted:
                 with self.stats_lock:
                     self.local_stats['deletes'] += deleted
-                return deleted
-            
-            return 0
+            return deleted
             
         except Exception as e:
             with self.stats_lock:
@@ -758,14 +765,15 @@ class RedisClusterCache:
     
     def __init__(self, startup_nodes: List[Dict], key_prefix: str = "cache"):
         try:
-            from rediscluster import RedisCluster
+            # Cluster support is built into redis-py 4.1+ (redis-py-cluster is deprecated)
+            from redis.cluster import RedisCluster, ClusterNode
             
             self.key_prefix = key_prefix
             self.cluster = RedisCluster(
-                startup_nodes=startup_nodes,
+                startup_nodes=[ClusterNode(n["host"], n["port"]) for n in startup_nodes],
                 decode_responses=False,
-                skip_full_coverage_check=True,
-                max_connections_per_node=20
+                require_full_coverage=False,
+                max_connections=20  # per node connection pool
             )
             
             self.local_stats = {
@@ -778,7 +786,7 @@ class RedisClusterCache:
             self.stats_lock = threading.Lock()
             
         except ImportError:
-            raise ImportError("redis-py-cluster is required for Redis Cluster support")
+            raise ImportError("redis-py 4.1+ is required for Redis Cluster support")
     
     def _make_key(self, key: str) -> str:
         """Create prefixed cache key"""

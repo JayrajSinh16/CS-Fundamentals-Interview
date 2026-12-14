@@ -107,7 +107,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
 from abc import ABC, abstractmethod
-from concurrent.futures import ThreadPoolExecutor, ProcessPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor
 import threading
 import queue
 from collections import defaultdict
@@ -291,7 +291,9 @@ class BatchProcessor:
         
         # Execution state
         self.running = False
-        self.executor = ProcessPoolExecutor(max_workers=max_workers)
+        # Threads, not processes: a process pool would have to pickle this processor
+        # (locks, queues), the job's closures and the shared execution record
+        self.executor = ThreadPoolExecutor(max_workers=max_workers)
         
         # Metrics
         self.metrics = {
@@ -400,8 +402,9 @@ class BatchProcessor:
                                          partitions: List[List[BatchRecord]]) -> List[List[BatchRecord]]:
         """Process partitions in parallel"""
         
-        loop = asyncio.get_event_loop()
+        loop = asyncio.get_running_loop()
         futures = []
+        submitted = []
         
         for i, partition in enumerate(partitions):
             if not partition:  # Skip empty partitions
@@ -416,23 +419,24 @@ class BatchProcessor:
                 i
             )
             futures.append(future)
+            submitted.append(partition)
         
-        # Wait for all partitions to complete
+        # Wait for all partitions to complete (asyncio futures, so use gather)
         results = []
-        for future in as_completed(futures):
-            try:
-                partition_result = await future
-                results.append(partition_result)
-            except Exception as e:
-                logging.error(f"Partition processing failed: {e}")
+        outcomes = await asyncio.gather(*futures, return_exceptions=True)
+        for partition, outcome in zip(submitted, outcomes):
+            if isinstance(outcome, Exception):
+                logging.error(f"Partition processing failed: {outcome}")
                 execution.records_failed += len(partition)
                 results.append([])  # Empty result for failed partition
+            else:
+                results.append(outcome)
         
         return results
     
     def _process_partition(self, job: BatchJob, execution: JobExecution, 
                           partition: List[BatchRecord], partition_id: int) -> List[BatchRecord]:
-        """Process a single partition (runs in separate process)"""
+        """Process a single partition (runs in a worker thread)"""
         
         try:
             # Save partition checkpoint
@@ -1091,17 +1095,22 @@ class RDD:
     
     def reduce_by_key(self, func: Callable[[Any, Any], Any]) -> 'RDD':
         """Reduce values for each key"""
-        # First group by key
-        grouped_rdd = self.group_by_key()
+        # Combine values per key inside each partition first (map-side combine),
+        # so only one partial value per key and partition would cross the shuffle
+        partials = []
+        for partition in self._partition_data:
+            combined = {}
+            for key, value in partition:
+                combined[key] = func(combined[key], value) if key in combined else value
+            partials.append(combined)
         
-        # Then reduce values for each key
-        reduced_data = []
-        for key, values in grouped_rdd.data:
-            if values:
-                reduced_value = values[0]
-                for value in values[1:]:
-                    reduced_value = func(reduced_value, value)
-                reduced_data.append((key, reduced_value))
+        # Then merge the partial results for each key
+        merged = {}
+        for combined in partials:
+            for key, value in combined.items():
+                merged[key] = func(merged[key], value) if key in merged else value
+        
+        reduced_data = list(merged.items())
         
         result_rdd = RDD(reduced_data, self.partitions)
         result_rdd.lineage = self.lineage + [f"reduceByKey({func.__name__})"]

@@ -78,7 +78,9 @@ import time
 import json
 import hashlib
 import heapq
+import math
 import threading
+import uuid
 from typing import Dict, List, Any, Optional, Tuple, Set, Union
 from dataclasses import dataclass, field
 from collections import defaultdict, deque, OrderedDict
@@ -180,8 +182,6 @@ class BloomFilter:
     """Bloom filter for fast negative lookups"""
     
     def __init__(self, expected_items: int = 10000, false_positive_rate: float = 0.01):
-        import math
-        
         # Calculate optimal size and hash functions
         self.size = int(-(expected_items * math.log(false_positive_rate)) / (math.log(2) ** 2))
         self.hash_count = int((self.size / expected_items) * math.log(2))
@@ -220,7 +220,8 @@ class BloomFilter:
             'items': self.item_count,
             'bits_set': bits_set,
             'load_factor': load_factor,
-            'estimated_fpr': (1 - math.exp(-self.hash_count * bits_set / self.size)) ** self.hash_count
+            # Chance that all k probed bits are already set
+            'estimated_fpr': load_factor ** self.hash_count
         }
 
 class IndexShard:
@@ -258,8 +259,15 @@ class IndexShard:
         with self._lock:
             self.documents[doc_id] = document
             
-            # Update bloom filter
-            self.bloom_filter.add(doc_id)
+            # Index title and content terms with their positions
+            text = f"{document.get('title', '')} {document.get('content', '')}"
+            tokens = text.lower().split()
+            for position, term in enumerate(tokens):
+                self.inverted_index[term][doc_id].append(position)
+            
+            # Update bloom filter with this shard's terms
+            for term in set(tokens):
+                self.bloom_filter.add(term)
             
             # Clear cache when index changes
             self.cache.clear()
@@ -278,16 +286,17 @@ class IndexShard:
             if cached_result is not None:
                 return cached_result
             
-            # Find documents containing query terms
+            # Bloom filter: skip the index when no query term can be in this shard
+            if not any(self.bloom_filter.contains(term) for term in query_terms):
+                return []
+            
+            # Find documents containing any query term (OR), so synonyms
+            # widen recall; documents matching more terms score higher
             candidate_docs = set()
             
             for term in query_terms:
                 if term in self.inverted_index:
-                    doc_ids = set(self.inverted_index[term].keys())
-                    if not candidate_docs:
-                        candidate_docs = doc_ids
-                    else:
-                        candidate_docs &= doc_ids
+                    candidate_docs |= set(self.inverted_index[term].keys())
             
             # Score and rank results
             results = []
@@ -973,7 +982,6 @@ async def demo_search_performance():
     print("\n✅ Search Performance Demo Complete!")
 
 if __name__ == "__main__":
-    import uuid
     asyncio.run(demo_search_performance())
 ```
 

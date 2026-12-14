@@ -467,10 +467,12 @@ class TwitterTimelineGenerator:
         """
         Generate personalized home timeline using hybrid approach
         """
-        timeline_key = f"timeline:home:{user_id}"
+        # Ranked result cache (a string key, separate from the timeline:home list)
+        timeline_key = f"timeline:ranked:{user_id}"
         
         # Check cache first
-        cached_timeline = self.cache.get(timeline_key)
+        cached = self.cache.get(timeline_key)
+        cached_timeline = json.loads(cached) if cached else None
         if cached_timeline and len(cached_timeline) >= limit:
             return cached_timeline[:limit]
         
@@ -506,27 +508,27 @@ class TwitterTimelineGenerator:
         )
         
         # Cache the result
-        self.cache.setex(timeline_key, 300, final_timeline)  # 5 min cache
+        self.cache.setex(timeline_key, 300, json.dumps(final_timeline, default=str))  # 5 min cache
         
         return final_timeline[:limit]
     
     def get_push_fanout_tweets(self, user_id, following_users, limit, max_age_hours):
         """
-        Get tweets from users with pre-computed fanout
+        Get tweets that fanout-on-write already pushed into this user's timeline
         """
         tweets = []
         
-        # Get from pre-computed timeline cache
-        for followed_user_id in following_users:
-            user_tweets_key = f"user_tweets:{followed_user_id}"
-            user_tweets = self.cache.lrange(user_tweets_key, 0, 50)
+        # Read the pre-computed home timeline list filled by TwitterFanoutService
+        timeline_key = f"timeline:home:{user_id}"
+        timeline_entries = self.cache.lrange(timeline_key, 0, limit - 1)
+        
+        for tweet_data in timeline_entries:
+            tweet = json.loads(tweet_data)
+            created_at = datetime.fromisoformat(tweet['created_at'])
+            tweet_age_hours = (datetime.now() - created_at).total_seconds() / 3600
             
-            for tweet_data in user_tweets:
-                tweet = json.loads(tweet_data)
-                tweet_age = (datetime.now() - tweet['created_at']).hours
-                
-                if tweet_age <= max_age_hours:
-                    tweets.append(tweet)
+            if tweet_age_hours <= max_age_hours:
+                tweets.append(tweet)
         
         return tweets
     

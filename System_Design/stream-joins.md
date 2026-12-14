@@ -146,7 +146,12 @@ class Window:
     """Represents a time window"""
     start_time: float
     end_time: float
-    window_id: str = field(default_factory=lambda: str(uuid.uuid4()))
+    window_id: str = ""
+    
+    def __post_init__(self):
+        # Deterministic ID: both streams must map the same window to the same state key
+        if not self.window_id:
+            self.window_id = f"{self.start_time}_{self.end_time}"
     
     def contains(self, timestamp: float) -> bool:
         """Check if timestamp falls within window"""
@@ -259,6 +264,7 @@ class WindowedJoinOperator(StreamJoinOperator):
         # Window management
         self.active_windows: Dict[str, Window] = {}
         self.window_results: Dict[str, List[JoinResult]] = defaultdict(list)
+        self.matched_records: set = set()  # (window_key, id(record)) pairs that found a match
         
         # Watermark tracking
         self.left_watermark = 0.0
@@ -276,19 +282,18 @@ class WindowedJoinOperator(StreamJoinOperator):
             windows.append(Window(window_start, window_end))
             
         elif self.window_type == WindowType.SLIDING:
-            # Multiple overlapping windows for sliding windows
-            slide_count = int(self.window_size / self.window_slide)
-            for i in range(slide_count):
-                window_end = ((timestamp // self.window_slide) + 1) * self.window_slide
-                window_start = window_end - self.window_size + (i * self.window_slide)
-                if window_start <= timestamp < window_end:
-                    windows.append(Window(window_start, window_end))
+            # Multiple overlapping windows for sliding windows: every window
+            # [start, start + size) that contains the timestamp
+            window_start = (timestamp // self.window_slide) * self.window_slide
+            while window_start > timestamp - self.window_size:
+                windows.append(Window(window_start, window_start + self.window_size))
+                window_start -= self.window_slide
         
         return windows
     
-    def _update_watermark(self, record: StreamRecord):
+    def _update_watermark(self, record: StreamRecord, is_left_stream: bool):
         """Update watermark based on incoming record"""
-        if record.stream_id == "left":
+        if is_left_stream:
             self.left_watermark = max(self.left_watermark, record.event_time)
         else:
             self.right_watermark = max(self.right_watermark, record.event_time)
@@ -300,13 +305,16 @@ class WindowedJoinOperator(StreamJoinOperator):
         """Process record from left stream"""
         with self._lock:
             self.metrics['left_records_processed'] += 1
-            self._update_watermark(record)
+            self._update_watermark(record, True)
             
             # Extract join key
             join_key = self._extract_key(record, True)
             
-            # Get windows for this timestamp
-            windows = self._get_windows_for_timestamp(record.event_time)
+            # Get windows for this timestamp that the watermark has not closed yet
+            windows = [w for w in self._get_windows_for_timestamp(record.event_time)
+                       if w.end_time > self.current_watermark]
+            if not windows:
+                self.metrics['late_records_dropped'] += 1
             
             results = []
             
@@ -314,39 +322,28 @@ class WindowedJoinOperator(StreamJoinOperator):
                 # Store record in left state for this window
                 window_key = f"{join_key}_{window.window_id}"
                 self.left_state[window_key].append(record)
+                self.active_windows[window_key] = window
                 
-                # Look for matching records in right state
+                # Look for matching records in right state (every join type emits matches)
                 right_records = self.right_state.get(window_key, [])
                 
-                if self.join_type in [JoinType.INNER, JoinType.LEFT_OUTER, JoinType.FULL_OUTER]:
-                    matches_found = False
-                    
-                    for right_record in right_records:
-                        if self._matches_condition(record, right_record):
-                            result = JoinResult(
-                                left_record=record,
-                                right_record=right_record,
-                                join_key=join_key,
-                                join_timestamp=max(record.event_time, right_record.event_time),
-                                result_type="match",
-                                window_start=window.start_time,
-                                window_end=window.end_time
-                            )
-                            results.append(result)
-                            matches_found = True
-                    
-                    # Handle left outer join case
-                    if not matches_found and self.join_type in [JoinType.LEFT_OUTER, JoinType.FULL_OUTER]:
+                for right_record in right_records:
+                    if self._matches_condition(record, right_record):
                         result = JoinResult(
                             left_record=record,
-                            right_record=None,
+                            right_record=right_record,
                             join_key=join_key,
-                            join_timestamp=record.event_time,
-                            result_type="left_only",
+                            join_timestamp=max(record.event_time, right_record.event_time),
+                            result_type="match",
                             window_start=window.start_time,
                             window_end=window.end_time
                         )
                         results.append(result)
+                        self.matched_records.add((window_key, id(record)))
+                        self.matched_records.add((window_key, id(right_record)))
+            
+            # Unmatched outer-join rows are emitted only once the watermark closes their window
+            results.extend(self._close_expired_windows())
             
             self.metrics['join_results_produced'] += len(results)
             return results
@@ -355,13 +352,16 @@ class WindowedJoinOperator(StreamJoinOperator):
         """Process record from right stream"""
         with self._lock:
             self.metrics['right_records_processed'] += 1
-            self._update_watermark(record)
+            self._update_watermark(record, False)
             
             # Extract join key
             join_key = self._extract_key(record, False)
             
-            # Get windows for this timestamp
-            windows = self._get_windows_for_timestamp(record.event_time)
+            # Get windows for this timestamp that the watermark has not closed yet
+            windows = [w for w in self._get_windows_for_timestamp(record.event_time)
+                       if w.end_time > self.current_watermark]
+            if not windows:
+                self.metrics['late_records_dropped'] += 1
             
             results = []
             
@@ -369,42 +369,74 @@ class WindowedJoinOperator(StreamJoinOperator):
                 # Store record in right state for this window
                 window_key = f"{join_key}_{window.window_id}"
                 self.right_state[window_key].append(record)
+                self.active_windows[window_key] = window
                 
-                # Look for matching records in left state
+                # Look for matching records in left state (every join type emits matches)
                 left_records = self.left_state.get(window_key, [])
                 
-                if self.join_type in [JoinType.INNER, JoinType.RIGHT_OUTER, JoinType.FULL_OUTER]:
-                    matches_found = False
-                    
-                    for left_record in left_records:
-                        if self._matches_condition(left_record, record):
-                            result = JoinResult(
-                                left_record=left_record,
-                                right_record=record,
-                                join_key=join_key,
-                                join_timestamp=max(left_record.event_time, record.event_time),
-                                result_type="match",
-                                window_start=window.start_time,
-                                window_end=window.end_time
-                            )
-                            results.append(result)
-                            matches_found = True
-                    
-                    # Handle right outer join case
-                    if not matches_found and self.join_type in [JoinType.RIGHT_OUTER, JoinType.FULL_OUTER]:
+                for left_record in left_records:
+                    if self._matches_condition(left_record, record):
                         result = JoinResult(
-                            left_record=None,
+                            left_record=left_record,
                             right_record=record,
                             join_key=join_key,
-                            join_timestamp=record.event_time,
-                            result_type="right_only",
+                            join_timestamp=max(left_record.event_time, record.event_time),
+                            result_type="match",
                             window_start=window.start_time,
                             window_end=window.end_time
                         )
                         results.append(result)
+                        self.matched_records.add((window_key, id(left_record)))
+                        self.matched_records.add((window_key, id(record)))
+            
+            # Unmatched outer-join rows are emitted only once the watermark closes their window
+            results.extend(self._close_expired_windows())
             
             self.metrics['join_results_produced'] += len(results)
             return results
+    
+    def _close_expired_windows(self) -> List[JoinResult]:
+        """Emit unmatched outer-join rows for windows the watermark has passed, then free their state"""
+        results = []
+        
+        for window_key, window in list(self.active_windows.items()):
+            if window.end_time > self.current_watermark:
+                continue  # A match can still arrive for this window
+            
+            left_records = self.left_state.pop(window_key, [])
+            right_records = self.right_state.pop(window_key, [])
+            
+            if self.join_type in [JoinType.LEFT_OUTER, JoinType.FULL_OUTER]:
+                for left_record in left_records:
+                    if (window_key, id(left_record)) not in self.matched_records:
+                        results.append(JoinResult(
+                            left_record=left_record,
+                            right_record=None,
+                            join_key=self._extract_key(left_record, True),
+                            join_timestamp=left_record.event_time,
+                            result_type="left_only",
+                            window_start=window.start_time,
+                            window_end=window.end_time
+                        ))
+            
+            if self.join_type in [JoinType.RIGHT_OUTER, JoinType.FULL_OUTER]:
+                for right_record in right_records:
+                    if (window_key, id(right_record)) not in self.matched_records:
+                        results.append(JoinResult(
+                            left_record=None,
+                            right_record=right_record,
+                            join_key=self._extract_key(right_record, False),
+                            join_timestamp=right_record.event_time,
+                            result_type="right_only",
+                            window_start=window.start_time,
+                            window_end=window.end_time
+                        ))
+            
+            for buffered in left_records + right_records:
+                self.matched_records.discard((window_key, id(buffered)))
+            del self.active_windows[window_key]
+        
+        return results
 
 class TemporalJoinOperator(StreamJoinOperator):
     """Temporal join operator for joining with versioned data"""
@@ -415,9 +447,6 @@ class TemporalJoinOperator(StreamJoinOperator):
         
         # Versioned table state - stores multiple versions per key
         self.versioned_state: Dict[str, List[Tuple[float, StreamRecord]]] = defaultdict(list)
-        
-        # Configuration
-        self.lookup_tolerance = 1.0  # seconds
     
     def update_versioned_table(self, record: StreamRecord):
         """Update versioned table with new record"""
@@ -446,7 +475,7 @@ class TemporalJoinOperator(StreamJoinOperator):
         valid_version = None
         
         for version_time, version_record in versions:
-            if version_time <= lookup_time + self.lookup_tolerance:
+            if version_time <= lookup_time:  # As-of: never use a version from after the event
                 valid_version = version_record
             else:
                 break

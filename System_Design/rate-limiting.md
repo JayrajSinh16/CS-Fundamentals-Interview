@@ -342,6 +342,7 @@ class TokenBucketLimiter:
         current_time = time.time()
         
         # Get current bucket state
+        # Not atomic: with shared Redis, run this read-then-write as one Lua script
         bucket_state = await self.storage.get_bucket_state(bucket_key)
         
         if not bucket_state:
@@ -397,18 +398,19 @@ class TokenBucketLimiter:
         )
 
 class SlidingWindowLimiter:
-    """Sliding window rate limiting algorithm"""
+    """Sliding window log algorithm: stores one timestamp per request (exact but memory-heavy)"""
     
     def __init__(self, storage: RateLimitStorage):
         self.storage = storage
     
     async def check_limit(self, identifier: str, rule: RateLimitRule) -> RateLimitResult:
-        """Check rate limit using sliding window algorithm"""
+        """Check rate limit using the sliding window log algorithm"""
         window_key = f"sliding:{rule.rule_id}:{identifier}"
         current_time = time.time()
         window_start = current_time - rule.window
         
         # Get current window data
+        # Not atomic: with shared Redis, run this read-then-write as one Lua script
         timestamps = await self.storage.get_window_data(window_key)
         
         # Remove old timestamps
@@ -436,7 +438,7 @@ class SlidingWindowLimiter:
         return RateLimitResult(
             allowed=allowed,
             rule_id=rule.rule_id,
-            algorithm=RateLimitAlgorithm.SLIDING_WINDOW,
+            algorithm=RateLimitAlgorithm.SLIDING_WINDOW_LOG,
             limit=rule.limit,
             remaining=max(0, remaining),
             reset_time=current_time + rule.window,
@@ -460,18 +462,13 @@ class FixedWindowLimiter:
         window_start = int(current_time // rule.window) * rule.window
         window_key = f"fixed:{rule.rule_id}:{identifier}:{int(window_start)}"
         
-        # Get current count in window
-        current_count = await self.storage.get_count(window_key)
+        # Increment first and check the returned count: INCR is atomic, so
+        # concurrent requests (even on different servers) can't all pass a stale read
+        new_count = await self.storage.increment(window_key, 1, rule.window)
         
         # Check if request can be allowed
-        allowed = current_count < rule.limit
-        
-        if allowed:
-            # Increment counter
-            new_count = await self.storage.increment(window_key, 1, rule.window)
-            remaining = rule.limit - new_count
-        else:
-            remaining = 0
+        allowed = new_count <= rule.limit
+        remaining = rule.limit - new_count if allowed else 0
         
         # Calculate window reset time
         window_end = window_start + rule.window
@@ -543,7 +540,7 @@ class AdaptiveLimiter:
             rule_id=rule.rule_id,
             name=rule.name,
             scope=rule.scope,
-            algorithm=RateLimitAlgorithm.SLIDING_WINDOW,  # Use sliding window as base
+            algorithm=RateLimitAlgorithm.SLIDING_WINDOW_LOG,  # Use sliding window log as base
             limit=adaptive_limit,
             window=rule.window,
             priority=rule.priority
@@ -642,7 +639,7 @@ class RateLimitManager:
         # Algorithm implementations
         self.limiters = {
             RateLimitAlgorithm.TOKEN_BUCKET: TokenBucketLimiter(storage),
-            RateLimitAlgorithm.SLIDING_WINDOW: SlidingWindowLimiter(storage),
+            RateLimitAlgorithm.SLIDING_WINDOW_LOG: SlidingWindowLimiter(storage),
             RateLimitAlgorithm.FIXED_WINDOW: FixedWindowLimiter(storage),
             RateLimitAlgorithm.ADAPTIVE: AdaptiveLimiter(storage)
         }
@@ -681,9 +678,11 @@ class RateLimitManager:
             )
         
         # Check each applicable rule
+        results = []
         for rule in applicable_rules:
             limiter = self.limiters[rule.algorithm]
             result = await limiter.check_limit(identifier, rule)
+            results.append(result)
             
             if not result.allowed:
                 # Request denied by this rule
@@ -709,12 +708,9 @@ class RateLimitManager:
         with self._lock:
             self.stats['allowed_requests'] += 1
         
-        # Return the most restrictive allowed result
-        most_restrictive = min(
-            [await self.limiters[rule.algorithm].check_limit(identifier, rule) 
-             for rule in applicable_rules],
-            key=lambda r: r.remaining
-        )
+        # Return the most restrictive allowed result (reuse the results above;
+        # calling check_limit again would count this request twice)
+        most_restrictive = min(results, key=lambda r: r.remaining)
         
         return most_restrictive
     
@@ -755,8 +751,11 @@ class RateLimitManager:
 class RateLimitMiddleware:
     """HTTP middleware for rate limiting"""
     
-    def __init__(self, rate_limit_manager: RateLimitManager):
+    def __init__(self, rate_limit_manager: RateLimitManager,
+                 trusted_proxies: Optional[set] = None):
         self.rate_limiter = rate_limit_manager
+        # IPs of your own load balancers/proxies; only they may set X-Forwarded-For
+        self.trusted_proxies = trusted_proxies or set()
         self.identifier_extractors = {
             RateLimitScope.PER_IP: self._extract_ip,
             RateLimitScope.PER_USER: self._extract_user_id,
@@ -807,17 +806,23 @@ class RateLimitMiddleware:
         return None
     
     def _extract_ip(self, request: Dict[str, Any]) -> Optional[str]:
-        """Extract IP address from request"""
-        headers = request.get('headers', {})
+        """Extract client IP address from request"""
+        remote_addr = request.get('remote_addr')
         
-        # Check for forwarded headers
-        for header in ['x-forwarded-for', 'x-real-ip', 'cf-connecting-ip']:
-            if header in headers:
-                ip = headers[header].split(',')[0].strip()
-                if ip:
-                    return ip
+        # Clients can forge X-Forwarded-For, so trust it only when the
+        # connection comes from one of our own proxies
+        if remote_addr not in self.trusted_proxies:
+            return remote_addr
         
-        return request.get('remote_addr')
+        # Each proxy appends the address it saw, so read right to left and
+        # return the first hop that isn't one of our proxies
+        forwarded = request.get('headers', {}).get('x-forwarded-for', '')
+        hops = [ip.strip() for ip in forwarded.split(',') if ip.strip()]
+        for ip in reversed(hops):
+            if ip not in self.trusted_proxies:
+                return ip
+        
+        return remote_addr
     
     def _extract_user_id(self, request: Dict[str, Any]) -> Optional[str]:
         """Extract user ID from request"""
@@ -888,7 +893,7 @@ async def demo_rate_limiting_system():
             rule_id="global_limit",
             name="Global Rate Limit",
             scope=RateLimitScope.GLOBAL,
-            algorithm=RateLimitAlgorithm.SLIDING_WINDOW,
+            algorithm=RateLimitAlgorithm.SLIDING_WINDOW_LOG,
             limit=1000,
             window=60,
             priority=1
@@ -906,7 +911,7 @@ async def demo_rate_limiting_system():
             rule_id="per_user_premium",
             name="Per User Premium Limit",
             scope=RateLimitScope.PER_USER,
-            algorithm=RateLimitAlgorithm.SLIDING_WINDOW,
+            algorithm=RateLimitAlgorithm.SLIDING_WINDOW_LOG,
             limit=100,
             window=60,
             priority=3,
@@ -1073,7 +1078,7 @@ async def demo_rate_limiting_system():
     # Compare different algorithms
     algorithms = [
         RateLimitAlgorithm.TOKEN_BUCKET,
-        RateLimitAlgorithm.SLIDING_WINDOW,
+        RateLimitAlgorithm.SLIDING_WINDOW_LOG,
         RateLimitAlgorithm.FIXED_WINDOW
     ]
     

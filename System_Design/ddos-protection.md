@@ -483,10 +483,9 @@ class GeographicFilter:
     """Geographic-based filtering and analysis"""
     
     def __init__(self):
-        # Countries known for hosting botnets/attacks
-        self.high_risk_countries = {
-            'CN', 'RU', 'KP', 'IR', 'PK'  # Example codes
-        }
+        # Operator-configured higher-risk countries (empty by default). Botnets run on
+        # compromised devices worldwide, so country alone is a weak attack signal
+        self.high_risk_countries: Set[str] = set()
         
         # Allowed countries (whitelist mode)
         self.allowed_countries: Optional[Set[str]] = None
@@ -526,10 +525,7 @@ class GeographicFilter:
         if country_code in self.blocked_countries:
             return True, f"Country {country_code} is blocked"
         
-        # Check high-risk countries
-        if country_code in self.high_risk_countries:
-            return True, f"High-risk country {country_code}"
-        
+        # High-risk countries are not blocked outright; they raise the risk score
         return False, "Geographic check passed"
     
     def get_risk_score(self, geo_info: Dict[str, Any]) -> float:
@@ -1117,7 +1113,9 @@ async def demo_ddos_protection():
     
     print("\n4. Geographic Filtering:")
     
-    # Test geographic filtering
+    # Test geographic filtering with an example operator policy: block a region
+    # the service is not allowed to serve
+    ddos_engine.geo_filter.blocked_countries = {'KP'}
     geo_test_requests = [
         {
             'ip_address': '1.2.3.4',
@@ -1220,7 +1218,7 @@ async def demo_ddos_protection():
     print("\n✅ DDoS Protection Demo Complete!")
     
     print(f"\nProtection Summary:")
-    print(f"├── Layers of defense: 7 (Network, Geographic, Rate, Behavioral, Challenge, Analysis, Blocking)")
+    print(f"├── Layers of defense: 6 application-level checks (IP blocklist, Geographic, Rate, Behavioral, Challenge, Analysis)")
     print(f"├── Detection algorithms: Volumetric, Application, Botnet")
     print(f"├── Mitigation techniques: Rate limiting, CAPTCHA, IP blocking, Geographic filtering")
     print(f"└── Real-time monitoring: Traffic analysis, threat detection, automated response")
@@ -1276,10 +1274,10 @@ if __name__ == "__main__":
 - [**Circuit Breaker**](./circuit-breaker.md) - Service protection patterns
 
 **Key Features:**
-- **Multi-Layer Defense**: Network, geographic, behavioral, and application-level protection
+- **Multi-Layer Defense**: IP blocklist, geographic, rate-limit, behavioral, and challenge checks at the application level (network-layer floods must be filtered upstream)
 - **Real-Time Analysis**: Traffic pattern detection and threat classification
 - **Adaptive Mitigation**: Automatic response escalation based on threat level
-- **Bot Detection**: Behavioral analysis with machine learning techniques
+- **Bot Detection**: Rule-based behavioral heuristics (request timing, user agents, request sequence, JavaScript support)
 - **Geographic Filtering**: Country-based risk assessment and blocking
 - **Rate Limiting**: Multiple algorithms (token bucket, sliding window, fixed window)
 

@@ -99,6 +99,8 @@ class WindowOperator:
         
         # Window storage
         self.windows: Dict[str, List[Dict]] = defaultdict(list)
+        # Event-time watermark: highest event time seen (ms). A tumbling or sliding window
+        # fires once the watermark passes its end plus allowed_lateness_ms.
         self.watermark = 0
         
     async def process_event(self, event: StreamEvent) -> List[WindowResult]:
@@ -121,23 +123,17 @@ class WindowOperator:
         window_start = (event_time // window_size) * window_size
         window_end = window_start + window_size
         
+        # Drop events whose window has already fired
+        if self.watermark >= window_end + self.window_config.allowed_lateness_ms:
+            return []
+        
         # Find or create window
         window = self._find_or_create_window(key, window_start, window_end)
         window['events'].append(event)
         
-        # Check if window should be triggered
-        current_time = int(time.time() * 1000)
-        if current_time >= window_end + self.window_config.allowed_lateness_ms and not window['triggered']:
-            # Trigger window
-            result = await self._trigger_window(window, key)
-            window['triggered'] = True
-            
-            # Clean up triggered windows
-            self.windows[key] = [w for w in self.windows[key] if not w['triggered']]
-            
-            return [result] if result else []
-        
-        return []
+        # Advance the event-time watermark and fire every window it has passed
+        self.watermark = max(self.watermark, event_time)
+        return await self._fire_ready_windows()
     
     async def _process_sliding_window(self, key: str, event: StreamEvent, event_time: int) -> List[WindowResult]:
         """Process sliding window"""
@@ -157,20 +153,32 @@ class WindowOperator:
         for window_start in range(earliest_aligned, latest_aligned + slide_size, slide_size):
             window_end = window_start + window_size
             
-            if window_start <= event_time < window_end:
+            # Skip windows that have already fired (event too late for them)
+            if (window_start <= event_time < window_end and
+                    self.watermark < window_end + self.window_config.allowed_lateness_ms):
                 window = self._find_or_create_window(key, window_start, window_end)
                 window['events'].append(event)
-                
-                # Check if window should be triggered
-                current_time = int(time.time() * 1000)
-                if current_time >= window_end + self.window_config.allowed_lateness_ms and not window['triggered']:
+        
+        # Advance the event-time watermark and fire every window it has passed
+        self.watermark = max(self.watermark, event_time)
+        results.extend(await self._fire_ready_windows())
+        
+        return results
+    
+    async def _fire_ready_windows(self) -> List[WindowResult]:
+        """Fire every window, for any key, whose end plus allowed lateness the watermark has passed"""
+        results = []
+        
+        for key in list(self.windows.keys()):
+            for window in self.windows[key]:
+                if not window['triggered'] and self.watermark >= window['end'] + self.window_config.allowed_lateness_ms:
                     result = await self._trigger_window(window, key)
                     if result:
                         results.append(result)
                     window['triggered'] = True
-        
-        # Clean up triggered windows
-        self.windows[key] = [w for w in self.windows[key] if not w['triggered']]
+            
+            # Clean up triggered windows
+            self.windows[key] = [w for w in self.windows[key] if not w['triggered']]
         
         return results
     
@@ -240,6 +248,10 @@ class WindowOperator:
     
     async def _trigger_window(self, window: Dict, key: str) -> Optional[WindowResult]:
         """Trigger window and create result"""
+        return self._build_window_result(window)
+    
+    def _build_window_result(self, window: Dict) -> Optional[WindowResult]:
+        """Create the result for a window (synchronous, so shutdown code can call it too)"""
         if not window['events']:
             return None
         
@@ -261,7 +273,7 @@ class WindowOperator:
         for key in self.windows:
             for window in self.windows[key]:
                 if not window['triggered'] and window['events']:
-                    result = asyncio.run(self._trigger_window(window, key))
+                    result = self._build_window_result(window)  # no asyncio.run inside a running loop
                     if result:
                         results.append(result)
         

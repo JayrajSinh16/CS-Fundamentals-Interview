@@ -467,9 +467,15 @@ class APIComposer:
         if call.service_name in self.request_transformers:
             call = self.request_transformers[call.service_name](call, context)
         
+        # Only safe reads may be cached, and only idempotent methods may be
+        # retried: replaying a POST after a timeout could create a second order
+        method = call.method.upper()
+        cacheable = method in ("GET", "HEAD")
+        max_retries = call.retry_count if method in ("GET", "HEAD", "OPTIONS", "PUT", "DELETE") else 0
+        
         # Check cache
         cache_key = self._build_cache_key(call)
-        if cache_key in self.cache and self._is_cache_valid(cache_key):
+        if cacheable and cache_key in self.cache and self._is_cache_valid(cache_key):
             return ServiceResponse(
                 service_name=call.service_name,
                 success=True,
@@ -493,7 +499,7 @@ class APIComposer:
         url = f"{base_url}{call.endpoint}"
         
         # Execute with retry
-        for attempt in range(call.retry_count + 1):
+        for attempt in range(max_retries + 1):
             try:
                 async with self.session.request(
                     call.method,
@@ -521,7 +527,8 @@ class APIComposer:
                             )
                         
                         # Cache response
-                        self._cache_response(cache_key, data)
+                        if cacheable:
+                            self._cache_response(cache_key, data)
                         
                         circuit_breaker.record_success()
                         
@@ -537,7 +544,7 @@ class APIComposer:
                         # HTTP error
                         error_text = await response.text()
                         
-                        if attempt == call.retry_count:
+                        if attempt == max_retries:
                             # Last attempt
                             self.metrics['failed_service_calls'] += 1
                             circuit_breaker.record_failure()
@@ -564,7 +571,7 @@ class APIComposer:
             except Exception as e:
                 error = str(e)
             
-            if attempt == call.retry_count:
+            if attempt == max_retries:
                 # Last attempt failed
                 self.metrics['failed_service_calls'] += 1
                 circuit_breaker.record_failure()

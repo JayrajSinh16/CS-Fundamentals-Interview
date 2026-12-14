@@ -1004,11 +1004,11 @@ async def demo_fault_tolerance():
     print("\n8. Fault Tolerance Features:")
     
     features = [
-        ("Coordinated Checkpointing", "Distributed snapshot creation with barrier alignment"),
+        ("Coordinated Checkpointing", "Coordinator-triggered state snapshots (no barrier alignment in this sketch)"),
         ("State Persistence", "Pluggable state backends with compression support"),
         ("Failure Detection", "Automatic failure detection and recovery initiation"),
-        ("Exactly-Once Processing", "Deduplication and transactional output guarantees"),
-        ("Incremental Recovery", "Partial restart capability for faster recovery"),
+        ("Exactly-Once Processing", "Record-ID deduplication and a local two-phase commit sketch"),
+        ("Checkpoint Recovery", "Full restart from the latest completed checkpoint"),
         ("Configurable Retention", "Automatic cleanup of old checkpoints"),
         ("Metrics and Monitoring", "Comprehensive checkpoint and recovery metrics"),
         ("Pluggable Backends", "Support for various storage systems (FS, object storage, etc.)")
@@ -1028,7 +1028,7 @@ async def demo_fault_tolerance():
     print(f"\nFault Tolerance Summary:")
     print(f"├── Checkpointing: Coordinated state snapshots with configurable intervals")
     print(f"├── Recovery: Automatic failure detection and state restoration")
-    print(f"├── Exactly-Once: Deduplication and transactional processing guarantees")
+    print(f"├── Exactly-Once: Record-ID deduplication and a local two-phase commit sketch")
     print(f"├── State Management: Pluggable backends with compression and retention")
     print(f"└── Monitoring: Comprehensive metrics for reliability assessment")
 
@@ -1062,11 +1062,11 @@ if __name__ == "__main__":
 ---
 
 **Key Features:**
-- **Coordinated Checkpointing**: Distributed snapshot creation with barrier alignment and exactly-once consistency
+- **Coordinated Checkpointing**: The coordinator sends a checkpoint barrier to every operator and completes the checkpoint once all have saved their state (simplified: barriers are not aligned across inputs and source offsets are not recorded)
 - **Pluggable State Backends**: Support for file system, object storage, and in-memory state persistence
 - **Automatic Recovery**: Failure detection and automatic state restoration from checkpoints
-- **Exactly-Once Processing**: Deduplication and transactional output guarantees for data consistency
-- **Configurable Recovery**: Multiple recovery modes from full restart to incremental recovery
+- **Exactly-Once Processing**: In-memory deduplication by record ID and a local two-phase commit sketch; real end-to-end exactly-once also needs a replayable source, checkpointed deduplication state and a transactional or idempotent sink
+- **Checkpoint Recovery**: Full restart that restores every operator from the latest completed checkpoint (the other `RecoveryMode` values are declared but not implemented)
 - **Comprehensive Monitoring**: Checkpoint metrics, failure tracking, and recovery success monitoring
 
 **Related:** See [Stream Processing Engines](stream-processing-engines.md) for engine implementations and [Stream Metrics](stream-metrics.md) for performance monitoring.

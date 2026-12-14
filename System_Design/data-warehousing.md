@@ -520,8 +520,10 @@ class OLAPEngine:
         
         view_name = f"mv_{cube.name}"
         
+        # SQLite has no CREATE MATERIALIZED VIEW, so store the precomputed aggregate
+        # in a table (a plain view would rerun the query); rebuild it after each load
         query = f"""
-            CREATE VIEW IF NOT EXISTS {view_name} AS
+            CREATE TABLE IF NOT EXISTS {view_name} AS
             SELECT 
                 {', '.join(dimension_columns)},
                 {', '.join(measure_columns)}
@@ -567,11 +569,11 @@ class OLAPEngine:
             return self.query_cache[cache_key]
         
         # Build analytical query
-        sql_query = self._build_analytical_query(query_type, dimensions, measures, filters, time_range)
+        sql_query, params = self._build_analytical_query(query_type, dimensions, measures, filters, time_range)
         
-        # Execute query
+        # Execute query with bound parameters
         cursor = self.connection.cursor()
-        cursor.execute(sql_query)
+        cursor.execute(sql_query, params)
         rows = cursor.fetchall()
         
         end_time = time.time()
@@ -612,8 +614,8 @@ class OLAPEngine:
                                dimensions: List[str],
                                measures: List[str],
                                filters: Optional[Dict] = None,
-                               time_range: Optional[Tuple[str, str]] = None) -> str:
-        """Build SQL query for analytics"""
+                               time_range: Optional[Tuple[str, str]] = None) -> Tuple[str, List[Any]]:
+        """Build parameterized SQL query for analytics"""
         
         # Select clause
         select_parts = []
@@ -635,8 +637,10 @@ class OLAPEngine:
             elif dim == 'store_region':
                 select_parts.append('s.region')
         
-        # Add measures
+        # Add measures (column names cannot be bound parameters, so allowlist them)
         for measure in measures:
+            if measure not in ('quantity', 'unit_price', 'total_amount', 'cost', 'profit'):
+                raise ValueError(f"Unknown measure: {measure}")
             if query_type == 'sum':
                 select_parts.append(f'SUM(f.{measure}) as total_{measure}')
             elif query_type == 'avg':
@@ -657,20 +661,25 @@ class OLAPEngine:
             LEFT JOIN dim_store s ON f.store_id = s.store_id
         """
         
-        # Where clause
+        # Where clause: values are bound as parameters, never formatted into SQL
         where_conditions = []
+        params: List[Any] = []
         
         if time_range:
-            where_conditions.append(f"d.date_value BETWEEN '{time_range[0]}' AND '{time_range[1]}'")
+            where_conditions.append("d.date_value BETWEEN ? AND ?")
+            params.extend(time_range)
         
         if filters:
             for key, value in filters.items():
                 if key == 'category':
-                    where_conditions.append(f"p.category = '{value}'")
+                    where_conditions.append("p.category = ?")
+                    params.append(value)
                 elif key == 'country':
-                    where_conditions.append(f"c.country = '{value}'")
+                    where_conditions.append("c.country = ?")
+                    params.append(value)
                 elif key == 'region':
-                    where_conditions.append(f"s.region = '{value}'")
+                    where_conditions.append("s.region = ?")
+                    params.append(value)
         
         where_clause = ""
         if where_conditions:
@@ -691,7 +700,7 @@ class OLAPEngine:
             ORDER BY {select_parts[0] if select_parts else '1'}
         """
         
-        return query
+        return query, params
     
     def drill_down(self, base_result: Dict, drill_dimension: str) -> Dict[str, Any]:
         """Drill down into more detailed data"""
@@ -762,7 +771,8 @@ class OLAPEngine:
             self.metrics['avg_query_time_ms'] = total_time / len(recent_queries)
             
             total_scanned = sum(q.rows_scanned for q in recent_queries)
-            self.metrics['total_data_scanned_gb'] = total_scanned / (1024 * 1024 * 1024)
+            avg_row_bytes = 100  # Assumed average fact-row size (illustrative)
+            self.metrics['total_data_scanned_gb'] = total_scanned * avg_row_bytes / (1024 * 1024 * 1024)
     
     def get_olap_metrics(self) -> Dict:
         """Get OLAP-specific metrics"""
@@ -949,14 +959,19 @@ class ModernDataWarehouse:
         # Save each column separately (columnar storage)
         for column in df.columns:
             column_file = partition_path / f"{column}.parquet"
+            column_df = df[[column]]
+            
+            # Append to rows from earlier inserts into this partition, don't overwrite them
+            if column_file.exists():
+                column_df = pd.concat([pd.read_parquet(column_file), column_df], ignore_index=True)
             
             # Save column data
-            df[[column]].to_parquet(column_file, compression=self.config.compression)
+            column_df.to_parquet(column_file, compression=self.config.compression)
         
         # Save row metadata
         metadata_file = partition_path / "metadata.json"
         metadata = {
-            'row_count': len(data),
+            'row_count': len(column_df),  # Total rows now in the partition
             'columns': list(df.columns),
             'created_at': datetime.now().isoformat(),
             'compression': self.config.compression

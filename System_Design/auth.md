@@ -826,7 +826,10 @@ class AuthenticationService:
         
         # Save secret (not enabled until verified)
         user.mfa_secret = secret
-        user.metadata['backup_codes'] = backup_codes
+        # Store only bcrypt hashes of backup codes; the plaintext codes are shown once
+        user.metadata['backup_codes'] = [
+            self.password_hasher.hash_password(code) for code in backup_codes
+        ]
         await self.user_repository.update_user(user)
         
         return {
@@ -1253,12 +1256,12 @@ if __name__ == "__main__":
 - [**Database Federation**](./database-federation.md) - Distributed user data management
 
 **Key Features:**
-- **Multiple Authentication Methods**: Password, MFA (TOTP), OAuth 2.0, API keys
+- **Multiple Authentication Methods**: Password, MFA (TOTP), OAuth 2.0
 - **JWT Token Management**: Access and refresh tokens with proper expiration
 - **Role-Based Access Control (RBAC)**: Hierarchical roles with inherited permissions
 - **Multi-Factor Authentication**: TOTP-based MFA with backup codes
 - **Security Hardening**: Rate limiting, account lockout, password policies
-- **OAuth 2.0 Implementation**: Authorization code flow with proper client validation
+- **OAuth 2.0 Implementation**: Simplified authorization code flow with client and registered redirect URI checks (no PKCE, which RFC 9700 requires authorization servers to support)
 
 ---
 
