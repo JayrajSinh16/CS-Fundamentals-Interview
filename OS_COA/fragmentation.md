@@ -759,7 +759,7 @@ void trigger_fragmentation_alert(fragmentation_metrics_t *metrics) {
 **Monitoring Tools**: Real-time metrics collection, historical trend analysis, alert systems for high fragmentation, automatic remediation triggers
 
 ---
-[← Back to Main Guide](./README.md) | [← Previous: Thrashing](./thrashing.md) | [Next: Cache Memory →](./cache-memory.md)
+[← Back to Main Guide](./README.md) | [← Previous: Thrashing](./thrashing.md) | [Next: File Organization Methods →](./file-organization.md)
 
 **Related Topics:**
 - [Memory Allocation](./memory-allocation.md) - Allocation algorithms and fragmentation impact

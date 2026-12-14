@@ -1,6 +1,6 @@
 # CS Fundamentals Interview Questions & Answers
 
-**210+ topics** of computer science fundamentals for technical interviews and campus placements: **Computer Networks, Operating Systems, DBMS & SQL, OOP & Java, System Design and REST APIs**. Topics are explained with comparison tables, diagrams and code examples, and every Networks, OS, DBMS, OOP and System Design page includes interview questions with model answers.
+**220+ topics** of computer science fundamentals for technical interviews and campus placements: **Computer Networks, Operating Systems, DBMS & SQL, OOP & Java, System Design and REST APIs**. Topics are explained with comparison tables, diagrams and code examples, and every topic page ends with interview questions and model answers.
 
 [![Read online](https://img.shields.io/badge/read-online-3949ab?style=flat)](https://jayrajsinh16.github.io/CS-Fundamentals-Interview/)
 [![GitHub stars](https://img.shields.io/github/stars/JayrajSinh16/CS-Fundamentals-Interview?style=flat)](https://github.com/JayrajSinh16/CS-Fundamentals-Interview/stargazers)
@@ -16,13 +16,11 @@
 | Subject | Topics | What it covers |
 |---------|:------:|----------------|
 | [Computer Networks](./CN/) | 35 | OSI and TCP/IP models, IP addressing and subnetting, TCP vs UDP, the TCP handshake, flow and congestion control, DNS, HTTP/HTTPS, TLS, NAT, routing, ARP, DHCP |
-| [Operating Systems & COA](./OS_COA/) | 15 | Processes and threads, CPU scheduling, critical sections, semaphores and mutexes, deadlocks, paging, segmentation, virtual memory, thrashing, cache memory |
+| [Operating Systems & COA](./OS_COA/) | 29 | Processes and threads, CPU scheduling, semaphores and mutexes, deadlocks, paging, virtual memory, file systems, disk scheduling, RISC vs CISC, pipelining and hazards, cache performance, interrupts, DMA, RAID |
 | [DBMS & SQL](./DBMS/) | 20 | ACID, normalization, keys, indexes, transactions and locking, SQL joins, subqueries, query optimization, sharding vs replication, SQL vs NoSQL |
 | [OOP & Java](./OOPS/) | 30 | The four pillars of OOP, interfaces vs abstract classes, JDK/JRE/JVM, memory management and garbage collection, collections, multithreading, exceptions, Java 8+ |
 | [System Design](./System_Design/) | 63 | Scalability, CAP theorem, load balancers, caching, sharding and replication, message queues, microservices patterns, stream processing, and case studies (Twitter, WhatsApp, YouTube, Uber, Instagram, LinkedIn, web crawler) |
 | [REST API Design](./REST_API/) | 47 | REST principles, HTTP methods and status codes, authentication (JWT, OAuth 2.0), CORS, idempotency, pagination, rate limiting, caching, versioning, testing |
-
-Planned for Operating Systems & COA: file systems, disk scheduling, and computer architecture beyond caches (pipelining, RISC vs CISC, interrupts, RAID).
 
 ## Most Asked Topics
 
